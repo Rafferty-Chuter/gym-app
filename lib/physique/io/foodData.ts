@@ -80,7 +80,8 @@ function clean(food: FoodInput) {
   const r = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
   const fibre = food.fibreG != null && Number.isFinite(food.fibreG) ? Math.max(0, Math.round(food.fibreG * 10) / 10) : null;
   const grams = typeof food.grams === "number" && Number.isFinite(food.grams) && food.grams > 0 ? Math.round(food.grams) : null;
-  const sourceId = typeof food.sourceId === "string" && /^(cofid|off):\S+$/.test(food.sourceId) ? food.sourceId : null;
+  // A held chain dish is `chain:<menu>:<dish>` (lib/food/chainMenus.ts).
+  const sourceId = typeof food.sourceId === "string" && /^(cofid|off|chain):\S+$/.test(food.sourceId) ? food.sourceId : null;
   return {
     label: food.label.trim() || "Food",
     kcal: r(food.kcal),
@@ -133,7 +134,9 @@ export async function logFood(date: LocalDate, food: FoodInput, nowIso: string, 
     const base = clean(food);
     // A recipe is remembered as one serving, whatever was eaten this time.
     const savedBase = food.recipe ? clean({ ...food, ...perServing(food.recipe.ingredients, food.recipe.servings) }) : base;
-    const savedServing = food.recipe ? unitLabel({ servings: food.recipe.servings, totalGrams: food.recipe.totalGrams ?? null }) : food.keepSavedServing && savedFoodId ? undefined : food.serving;
+    // A saved food keeps its own serving name only when it exists: a chain dish opened from Search is not saved yet, so its first log names its serving.
+    const keepsServing = food.keepSavedServing && savedFoodId != null && savedFoodsRepo.snapshot().some((s) => s.id === savedFoodId);
+    const savedServing = food.recipe ? unitLabel({ servings: food.recipe.servings, totalGrams: food.recipe.totalGrams ?? null }) : keepsServing ? undefined : food.serving;
     const id = await rememberSaved(savedBase, savedServing, nowIso, savedFoodId, food.recipe);
     const entry: FoodEntry = {
       id: entryId,

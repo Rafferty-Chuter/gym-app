@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import SavedFoodRow, { PlusButton } from "@/components/food/SavedFoodRow";
 import MacroText from "@/components/food/MacroText";
 import NutrientList from "@/components/food/NutrientList";
@@ -9,6 +9,7 @@ import type { Drink } from "@/lib/food/drinks";
 import BarcodeScanner from "@/components/food/BarcodeScanner";
 import { ErrorLine, PrimaryButton } from "@/components/physique/ui";
 import { loadCofid, searchFoods } from "@/lib/food/cofid";
+import { chainDishFood, loadChainMenus, searchChainDishes, type ChainDish, type ChainMenu } from "@/lib/food/chainMenus";
 import { portionChoices, scaleMacros } from "@/lib/food/portions";
 import { amountAfterSwitch, formatAmount, gramsFor, servingName, stepAmount, type ServingUnit } from "@/lib/food/servings";
 import type { FoodItem } from "@/lib/food/types";
@@ -47,12 +48,14 @@ type OffState = { status: "idle" | "loading" | "error"; items: FoodItem[] };
 /**
  * The logger's Search tab (M4): the UK base list answers as you type, UK
  * products from Open Food Facts follow, a barcode goes straight to its
- * product. Empty, it shows the drinks row (IN7), the go-tos for the hour and the latest foods.
+ * product. A search naming a chain whose menu is held (Pepe's) lists its
+ * dishes first, each one serving at the chain's own figures. Empty, it shows the drinks row (IN7), the go-tos for the hour and the latest foods.
  * A row's plus logs the usual portion; the row itself opens the amount.
  */
 export default function FoodSearch({ hour, today, tz, entries, saved, busy, onLog, onPrefill, drinkTally, onDrink }: Props) {
   const [query, setQuery] = useState("");
   const [cofid, setCofid] = useState<FoodItem[] | null>(null);
+  const [chains, setChains] = useState<ChainMenu[] | null>(null);
   const [off, setOff] = useState<OffState>({ status: "idle", items: [] });
   const [selected, setSelected] = useState<{ item: FoodItem; viaBarcode: boolean } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -64,6 +67,9 @@ export default function FoodSearch({ hour, today, tz, entries, saved, busy, onLo
     loadCofid().then((items) => {
       if (live) setCofid(items);
     });
+    loadChainMenus().then((menus) => {
+      if (live) setChains(menus);
+    });
     return () => {
       live = false;
     };
@@ -71,6 +77,7 @@ export default function FoodSearch({ hour, today, tz, entries, saved, busy, onLo
 
   const q = query.trim();
   const local = useMemo(() => (cofid && q ? searchFoods(cofid, q, LOCAL_LIMIT) : []), [cofid, q]);
+  const chainHits = useMemo(() => (chains && q ? chains.map((menu) => ({ menu, dishes: searchChainDishes([menu], q) })).filter((h) => h.dishes.length > 0) : []), [chains, q]);
 
   useEffect(() => {
     if (q.length < OFF_MIN_CHARS) {
@@ -125,6 +132,10 @@ export default function FoodSearch({ hour, today, tz, entries, saved, busy, onLo
     // IN6: the extras, the weight and the database food ride along, so they can be read (and filled in) later.
     return onLog({ label: labelFor(item), kcal: m.kcal, proteinG: m.proteinG, fatG: m.fatG, carbsG: m.carbsG, fibreG: m.fibreG, ...pickExtras(m), grams: Math.round(grams), sourceId: item.id, serving, method: viaBarcode ? "barcode" : "search" });
   }
+
+  /** A chain dish as a saved food, so its row opens Quick add with servings, as a saved food's does. */
+  const chainSaved = (d: ChainDish): SavedFood => ({ id: d.id, ...chainDishFood(d), lastUsedAt: "", useCount: 0, schemaVersion: 1 });
+  const chainRow = (d: ChainDish) => <SavedFoodRow key={d.id} food={chainSaved(d)} onPrefill={onPrefill} trailing={<PlusButton onClick={() => void onLog({ ...chainDishFood(d), method: "search" })} label={`Log ${d.label}`} disabled={busy} />} />;
 
   const resultRow = (item: FoodItem) => {
     const usual = portionChoices(item)[0];
@@ -196,6 +207,19 @@ export default function FoodSearch({ hour, today, tz, entries, saved, busy, onLo
       )}
       {q ? (
         <div className="flex flex-col gap-4">
+          {chainHits.map(({ menu, dishes }) => (
+            <Fragment key={menu.key}>
+              {section(
+                menu.chain,
+                <>
+                  <ul className={list} style={listStyle}>{dishes.map(chainRow)}</ul>
+                  <p className="mt-1.5 px-1 text-[11px]" style={{ color: "var(--text-tertiary)" }}>
+                    UK figures from {menu.site}. Sauce counted as Mild or Hot.
+                  </p>
+                </>,
+              )}
+            </Fragment>
+          ))}
           {cofid === null ? (
             <p className="py-2 text-[13px]" style={{ color: "var(--text-tertiary)" }}>
               Loading the food list
@@ -204,6 +228,8 @@ export default function FoodSearch({ hour, today, tz, entries, saved, busy, onLo
             section("Foods", <ul className={list} style={listStyle}>{local.map(resultRow)}</ul>)
           ) : null}
           {q.length >= OFF_MIN_CHARS &&
+            // A chain's dishes answer the search: no products is not worth a line under them.
+            !(chainHits.length > 0 && off.status !== "loading" && off.items.length === 0) &&
             section(
               "Products",
               off.items.length > 0 ? (

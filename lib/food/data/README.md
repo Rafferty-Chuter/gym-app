@@ -17,3 +17,16 @@ Household portions for these foods live in `lib/food/portions.ts`, not here: CoF
 ## Products
 
 Packaged foods come from [Open Food Facts](https://world.openfoodfacts.org) at request time through `/api/food/search` and `/api/food/barcode` (`lib/server/off.ts`), data licensed under the Open Database License. Nothing from it is stored here.
+
+## pepes.json
+
+Pepe's Piri Piri's UK menu as the chain publishes it on [pepes.co.uk/nutrition-allergens-uk](https://pepes.co.uk/nutrition-allergens-uk/), one row per item as served: `[name, category, kcal, proteinG, fatG, carbsG, sugarG, satFatG, saltG, sauceMl]`, plus the six sauce flavours per 10 ml. A dish's own figures leave out the piri piri sauce it is basted in ("Add Flavour (ml)" on the page); `lib/food/chainMenus.ts` adds it at the Hot flavour (29 kcal per 10 ml, the middle of the six). Left out: add-ons published as kcal only, the retail sauce and salt bottles, and the "Original", whose figures repeat the whole chicken's. `meta.read` is the date the page was read. Pepe's does not publish fibre or weights.
+
+Rebuild when the menu changes:
+
+```
+curl -sL -o pepes.html https://pepes.co.uk/nutrition-allergens-uk/
+npx tsx scripts/build-pepes.ts pepes.html YYYY-MM-DD
+```
+
+Then run `npm test`: `chainMenus.test.ts` checks every dish over 200 kcal adds up from its macros, so a slipped figure on the page shows.

@@ -22,6 +22,14 @@ describe("the extras on logged foods (IN6)", () => {
     expect(savedFoodsRepo.snapshot()[0]).toMatchObject({ sodiumMg: 695, grams: 50, sourceId: "cofid:19-500" });
   });
 
+  it("keeps a held chain dish as its source, and names its serving on a first log of two", async () => {
+    const pitta = { label: "Prime Pitta, Pepe's", kcal: 940, proteinG: 78, carbsG: 87, fatG: 24, serving: "2 × 1 serving, 20 ml sauce", sourceId: "chain:pepes:prime-pitta", method: "saved" as const, keepSavedServing: true };
+    // Opened from Search, the dish's id is not a saved food's yet.
+    await logFood("2026-10-22", pitta, nowIso, "chain:pepes:prime-pitta");
+    expect(foodEntriesRepo.snapshot()[0]).toMatchObject({ sourceId: "chain:pepes:prime-pitta" });
+    expect(savedFoodsRepo.snapshot()[0]).toMatchObject({ label: "Prime Pitta, Pepe's", kcal: 940, serving: "2 × 1 serving, 20 ml sauce" });
+  });
+
   it("refuses a source id that is not one of ours", async () => {
     await logFood("2026-10-22", { ...bacon, sourceId: "https://example.com" }, nowIso);
     expect(foodEntriesRepo.snapshot()[0]).not.toHaveProperty("sourceId");

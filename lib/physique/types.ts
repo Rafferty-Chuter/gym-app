@@ -52,7 +52,7 @@ export type FoodEntry = Record_ & {
   alcoholG?: number;
   /** IN6: grams eaten, when the amount was a weight. */
   grams?: number;
-  /** IN6: the database food it came from (`cofid:<code>`, `off:<barcode>`), so nutrients can be filled in later. */
+  /** IN6: the database food it came from (`cofid:<code>`, `off:<barcode>`, `chain:<menu>:<dish>`), so nutrients can be filled in later. */
   sourceId?: string;
 };
 

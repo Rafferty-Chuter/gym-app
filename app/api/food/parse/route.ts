@@ -5,9 +5,11 @@
  * reads the text; the server resolves each food against the UK base list
  * before anything is summed (lib/food/recipe.ts), so the numbers are
  * CoFID's wherever a food matched and the model's estimate only where
- * nothing did. A dish from a chain that publishes its nutrition is then
- * checked against those figures, and a branded packaged product against
- * its label, with one web search each in parallel (F8, IN12, at most
+ * nothing did. A dish from a chain whose menu is held here (Pepe's) takes
+ * that menu's figures (lib/food/chainMenus.ts). A dish from another chain
+ * that publishes its nutrition is then checked against those figures,
+ * and a branded packaged product against its label, with one web search
+ * each in parallel (F8, IN12, at most
  * MAX_PUBLISHED_DISHES a request, on the cheaper lookup model); a figure
  * found and passing lib/food/published.ts replaces the estimate. The
  * route validates its body, checks the daily cap and logs cost (CLAUDE.md
@@ -24,10 +26,11 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { withPaidRoute } from "@/lib/api/guard";
 import { FOOD_LOOKUP_MODEL, FOOD_PARSE_MODEL } from "@/lib/ai/models";
+import { loadChainMenus, menuPrompt, menusNamedIn, resolveWithMenus } from "@/lib/food/chainMenus";
 import { loadCofid } from "@/lib/food/cofid";
 import { MAX_DESCRIBE_CHARS, sanitiseParse } from "@/lib/food/describe";
 import { applyPublished, dishesToCheck, publishedLines } from "@/lib/food/published";
-import { resolveIngredient, resolveItem, type Recipe } from "@/lib/food/recipe";
+import { resolveIngredient, type Recipe } from "@/lib/food/recipe";
 import { lookupEach } from "@/lib/server/foodLookup";
 import { FoodParseOutput, type FoodParseError, type FoodParseResponse } from "@/lib/physique/food/parseSchema";
 
@@ -80,12 +83,14 @@ export const POST = withPaidRoute({ schema: Body, maxBytes: 40_000, subCall: "fo
   if (!apiKey) return fail("not_configured", 503);
   const client = new Anthropic({ apiKey, timeout: MODEL_TIMEOUT_MS, maxRetries: 1 });
   const startedAt = Date.now();
+  // A chain whose menu is held (Pepe's): its dishes go in the prompt, to be picked by name, only when the text names it.
+  const menus = body.mode === "recipe" ? [] : menusNamedIn(await loadChainMenus(), body.text);
   let message: Anthropic.Message;
   try {
     message = await client.messages.create({
       model: FOOD_PARSE_MODEL,
       max_tokens: MAX_OUTPUT_TOKENS,
-      system: SYSTEM[body.mode],
+      system: menus.length > 0 ? `${SYSTEM[body.mode]}\n${menuPrompt(menus)}` : SYSTEM[body.mode],
       messages: [{ role: "user", content: body.text }],
       // Reading food is extraction, not reasoning: low effort keeps a long recipe well inside the time limit.
       output_config: { effort: "low", format: zodOutputFormat(FoodParseOutput) },
@@ -119,7 +124,7 @@ export const POST = withPaidRoute({ schema: Body, maxBytes: 40_000, subCall: "fo
   const clean = sanitiseParse(parsed.data, body.mode);
   const base = await loadCofid();
   const recipe: Recipe | null = clean.recipe ? { name: clean.recipe.name, servings: clean.recipe.servings, ingredients: clean.recipe.ingredients.map((i) => resolveIngredient(base, i)) } : null;
-  let items = clean.items.map((i) => resolveItem(base, i));
+  let items = clean.items.map((i) => resolveWithMenus(menus, base, i));
 
   // Chain dishes and packaged products: their published figures or label, when found in time, replace the estimates (F8, IN12).
   const check = dishesToCheck(items);

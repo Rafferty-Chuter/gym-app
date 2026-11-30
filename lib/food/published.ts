@@ -52,11 +52,11 @@ export function isLabelLine(item: ResolvedItem): boolean {
   return item.packaged === true && !item.chain && item.grams > 0;
 }
 
-/** Indexes of the items worth a search: chain dishes and packaged products, not already matched in the base list, at most MAX_PUBLISHED_DISHES. */
+/** Indexes of the items worth a search: chain dishes and packaged products, not already matched in the base list or on a held menu (lib/food/chainMenus.ts), at most MAX_PUBLISHED_DISHES. */
 export function dishesToCheck(items: readonly ResolvedItem[]): number[] {
   const out: number[] = [];
   items.forEach((item, i) => {
-    if ((item.chain || isLabelLine(item)) && !item.matched && out.length < MAX_PUBLISHED_DISHES) out.push(i);
+    if ((item.chain || isLabelLine(item)) && !item.matched && !item.publishedBy && out.length < MAX_PUBLISHED_DISHES) out.push(i);
   });
   return out;
 }
