@@ -9,7 +9,7 @@ import { plateItemMacros, toPlate, withMacros } from "@/lib/food/plate";
 import { eatenMacros, matchIngredient, resolveIngredient, resolveItem, type ItemDraft } from "@/lib/food/recipe";
 import { draftFromPlate } from "@/lib/food/recipeDraft";
 import { sanitiseParse } from "@/lib/food/describe";
-import { applyPublished } from "@/lib/food/published";
+import { withSource } from "@/lib/food/published";
 import type { FoodParseOutputData } from "@/lib/physique/food/parseSchema";
 
 const items = cofidToItems((cofidJson as CofidData).foods);
@@ -127,7 +127,7 @@ describe("Describe and recipes carry the extras (IN6)", () => {
 describe("the model's extras are cleaned (IN6)", () => {
   const NONE = { sodiumMg: null, sugarG: null, satFatG: null, alcoholG: null };
   const reply = (over: Partial<FoodParseOutputData>): FoodParseOutputData => ({ kind: "meal", items: [], recipe: { name: "", servings: 1, ingredients: [] }, ...over });
-  const item = { label: "Pint of bitter", serving: "1 pint", lookup: "beer bitter", grams: 568, kcal: 180, proteinG: 2, fatG: 0, carbsG: 13, fibreG: 0, confidence: "medium" as const, portions: [], chain: false, packaged: false };
+  const item = { label: "Pint of bitter", serving: "1 pint", lookup: "beer bitter", grams: 568, kcal: 180, proteinG: 2, fatG: 0, carbsG: 13, fibreG: 0, confidence: "medium" as const, portions: [], chain: false, packaged: false, source: "estimate" as const, sourceUrl: "", per100: null };
 
   it("keeps what fits, leaves out nulls and brings a slipped figure within the food's own numbers", () => {
     const [beer] = sanitiseParse(reply({ items: [{ ...item, ...NONE, alcoholG: 18.4, sugarG: 40, sodiumMg: 57 }] }), "meal").items;
@@ -138,17 +138,15 @@ describe("the model's extras are cleaned (IN6)", () => {
   });
 
   it("per 100 g in a recipe, within what a food can hold", () => {
-    const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Soup", servings: 2, ingredients: [{ name: "stock", lookup: "stock", grams: 500, per100: { kcal: 10, proteinG: 1, fatG: 0.2, carbsG: 1, fibreG: 0, ...NONE, sodiumMg: 90_000, satFatG: 0.1 } }] } }), "recipe");
+    const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Soup", servings: 2, ingredients: [{ name: "stock", lookup: "stock", grams: 500, per100: { kcal: 10, proteinG: 1, fatG: 0.2, carbsG: 1, fibreG: 0, ...NONE, sodiumMg: 90_000, satFatG: 0.1 }, source: "estimate", sourceUrl: "" }] } }), "recipe");
     expect(out.recipe!.ingredients[0].per100).toMatchObject({ sodiumMg: 40_000, satFatG: 0.1 });
   });
 });
 
-describe("a chain's published salt, sugars and saturated fat (IN6)", () => {
-  const dish: ItemDraft = { label: "Katsu curry, Wagamama", serving: "1 main", lookup: "", grams: 520, kcal: 880, proteinG: 35, fatG: 30, carbsG: 115, sodiumMg: 1500, sugarG: 20, satFatG: 8, alcoholG: 0, confidence: "medium", chain: true };
-  const found = { index: 1, found: true, kcal: 988, proteinG: 43.9, fatG: 41.8, carbsG: 110, fibreG: null, saltG: 4.2, sugarG: null, satFatG: 9.5, source: "https://www.wagamama.com/menu/curry", per100: false };
+describe("a chain's published salt, sugars and saturated fat (IN6, IN15)", () => {
+  const dish: ItemDraft = { label: "Katsu curry, Wagamama", serving: "1 main", lookup: "", grams: 520, kcal: 988, proteinG: 44, fatG: 42, carbsG: 110, sodiumMg: 1680, sugarG: 20, satFatG: 9.5, alcoholG: 0, confidence: "medium", chain: true, source: "published", sourceUrl: "https://www.wagamama.com/menu/curry" };
 
-  it("replace the estimate's where published; the estimate's stand otherwise", () => {
-    const [out] = applyPublished([dish], [0], { dishes: [found] });
-    expect(out).toMatchObject({ sodiumMg: 1680, sugarG: 20, satFatG: 9.5, alcoholG: 0, publishedBy: "wagamama.com" });
+  it("stay with the published figures the model read", () => {
+    expect(withSource(dish, new Set(["wagamama.com"]))).toMatchObject({ sodiumMg: 1680, sugarG: 20, satFatG: 9.5, alcoholG: 0, publishedBy: "wagamama.com", confidence: "high" });
   });
 });

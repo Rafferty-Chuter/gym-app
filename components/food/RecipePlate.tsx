@@ -88,7 +88,7 @@ export default function RecipePlate({ recipe, onChange, eating, onEating }: { re
               key={`${ing.name}-${idx}`}
               title={ing.name}
               line={`${n(m.kcal)} kcal · ${Math.round(m.proteinG)}P ${Math.round(m.fatG)}F ${Math.round(m.carbsG)}C`}
-              source={sourceLine({ matched: ing.source === "cofid" ? ing.matched : undefined, confidence: "medium" })}
+              source={sourceLine({ matched: ing.source === "cofid" ? ing.matched : undefined, publishedBy: ing.publishedBy, fromLabel: ing.source === "label", confidence: "medium" })}
               pill={{ value: ing.grams.toLocaleString("en-GB"), unit: "g" }}
               open={open === idx}
               onToggle={() => toggle(idx)}

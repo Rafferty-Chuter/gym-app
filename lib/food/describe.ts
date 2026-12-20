@@ -8,6 +8,7 @@
 import { MAX_SERVINGS, type IngredientDraft, type ItemDraft, type PortionOption } from "@/lib/food/recipe";
 import { EXTRA_MAX_PER_100, fittedExtras, scaleExtras } from "@/lib/food/extras";
 import type { FoodParseError, FoodParseOutputData, ParseKind, ParseMode } from "@/lib/physique/food/parseSchema";
+import type { Per100 } from "@/lib/food/types";
 
 // ── Limits ──
 
@@ -17,6 +18,8 @@ export const MAX_DESCRIBE_CHARS = 12_000;
 export const MAX_NAME_CHARS = 60;
 export const MAX_SERVING_CHARS = 40;
 export const MAX_LOOKUP_CHARS = 60;
+/** A source page's address; longer is not one page. OURS. */
+export const MAX_SOURCE_URL_CHARS = 500;
 /** More foods than this in one meal description is a list of meals. OURS. */
 export const MAX_ITEMS = 20;
 /** The longest recipes run to about 30 ingredients. OURS. */
@@ -119,13 +122,18 @@ export function reconcileEnergy<T extends MacroSet>(m: T): T {
   return { ...m, proteinG: m.proteinG * f, fatG: m.fatG * f, carbsG: m.carbsG * f };
 }
 
-/** Trimmed, one line, cut at a word under `max`. */
+/**
+ * Trimmed, one line, cut under `max` at the end of a clause (before ", ",
+ * "; " or " (") when one ends past half way, else at a word, so a long
+ * serving reads "2 single shots" and not "2 single shots, about 60".
+ */
 export function shortText(s: string, max: number): string {
   const t = s.replace(/\s+/g, " ").trim();
   if (t.length <= max) return t;
-  const cut = t.slice(0, max);
-  const at = cut.lastIndexOf(" ");
-  return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:(-]+$/, "");
+  const cut = t.slice(0, max + 1);
+  const clause = Math.max(cut.lastIndexOf(", "), cut.lastIndexOf("; "), cut.lastIndexOf(" ("));
+  const at = clause > max / 2 ? clause : cut.slice(0, max).lastIndexOf(" ");
+  return (at > max / 2 ? cut.slice(0, at) : cut.slice(0, max)).replace(/[\s,;:(-]+$/, "");
 }
 
 const clamp = (v: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0);
@@ -160,6 +168,7 @@ export function sanitiseParse(out: FoodParseOutputData, mode: ParseMode): Saniti
       portions: cleanPortions(i.portions),
       chain: i.chain === true,
       packaged: i.packaged === true,
+      ...sourceOf(i),
     }), MAX_ITEM_SODIUM_MG))
     .filter((i) => i.label.length > 0)
     .slice(0, MAX_ITEMS);
@@ -168,7 +177,8 @@ export function sanitiseParse(out: FoodParseOutputData, mode: ParseMode): Saniti
       name: shortText(g.name, MAX_NAME_CHARS),
       lookup: shortText(g.lookup, MAX_LOOKUP_CHARS),
       grams: Math.round(clamp(g.grams, MAX_INGREDIENT_GRAMS)),
-      per100: withExtras(g.per100, reconcileEnergy({ kcal: clamp(g.per100.kcal, MAX_KCAL_PER_100), proteinG: clamp(g.per100.proteinG, 100), fatG: clamp(g.per100.fatG, 100), carbsG: clamp(g.per100.carbsG, 100), ...(Number.isFinite(g.per100.fibreG) ? { fibreG: Math.round(clamp(g.per100.fibreG, MAX_FIBRE_PER_100) * 10) / 10 } : {}) }), EXTRA_MAX_PER_100.sodiumMg),
+      per100: cleanPer100(g.per100),
+      ...(g.source === "label" ? { source: "label" as const, sourceUrl: shortText(g.sourceUrl ?? "", MAX_SOURCE_URL_CHARS) } : { source: "estimate" as const }),
     }))
     .filter((g) => g.name.length > 0 && g.grams > 0)
     .slice(0, MAX_INGREDIENTS);
@@ -186,6 +196,19 @@ export function sanitiseParse(out: FoodParseOutputData, mode: ParseMode): Saniti
   if (out.kind === "recipe" && ingredients.length > 0) return { kind: "recipe", items: [], recipe: { name, servings, ingredients } };
   if (items.length === 0 && ingredients.length > 0) return { kind: "recipe", items: [], recipe: { name, servings, ingredients } };
   return { kind: out.kind === "recipe" ? "meal" : out.kind, items, recipe: null };
+}
+
+/** Per-100 g figures within what a food can hold, macros reconciled with the calories, extras fitted to them. */
+function cleanPer100(p: FoodParseOutputData["recipe"]["ingredients"][number]["per100"]): Per100 {
+  return withExtras(p, reconcileEnergy({ kcal: clamp(p.kcal, MAX_KCAL_PER_100), proteinG: clamp(p.proteinG, 100), fatG: clamp(p.fatG, 100), carbsG: clamp(p.carbsG, 100), ...(Number.isFinite(p.fibreG) ? { fibreG: Math.round(clamp(p.fibreG, MAX_FIBRE_PER_100) * 10) / 10 } : {}) }), EXTRA_MAX_PER_100.sodiumMg);
+}
+
+/** Where the model says an item's numbers came from (IN15): a label keeps its per-100 figures and page, published figures their page, anything else is an estimate. Checked against the pages it read by lib/food/published.ts. */
+function sourceOf(i: FoodParseOutputData["items"][number]): Pick<ItemDraft, "source" | "sourceUrl" | "per100"> {
+  const sourceUrl = shortText(i.sourceUrl ?? "", MAX_SOURCE_URL_CHARS);
+  if (i.source === "label" && i.per100) return { source: "label", sourceUrl, per100: cleanPer100(i.per100) };
+  if (i.source === "published") return { source: "published", sourceUrl };
+  return { source: "estimate" };
 }
 
 /** The model's sodium, sugars, saturated fat and alcohol (IN6), null when it gave none, fitted to the numbers already cleaned. */
@@ -213,12 +236,14 @@ export function cleanPortions(portions: readonly PortionOption[] | undefined): P
 function itemToIngredient(i: ItemDraft): IngredientDraft {
   const f = 100 / i.grams;
   const per100 = { kcal: Math.min(MAX_KCAL_PER_100, i.kcal * f), proteinG: Math.min(100, i.proteinG * f), fatG: Math.min(100, i.fatG * f), carbsG: Math.min(100, i.carbsG * f), ...(i.fibreG != null ? { fibreG: Math.min(MAX_FIBRE_PER_100, i.fibreG * f) } : {}) };
-  return { name: i.label, lookup: i.lookup, grams: i.grams, per100: withExtras(scaleExtras(i, f), per100, EXTRA_MAX_PER_100.sodiumMg) };
+  if (i.source === "label" && i.per100) return { name: i.label, lookup: i.lookup, grams: i.grams, per100: i.per100, source: "label", sourceUrl: i.sourceUrl };
+  return { name: i.label, lookup: i.lookup, grams: i.grams, per100: withExtras(scaleExtras(i, f), per100, EXTRA_MAX_PER_100.sodiumMg), source: "estimate" };
 }
 
 function ingredientToItem(g: IngredientDraft): ItemDraft {
   const f = g.grams / 100;
-  return { label: g.name, serving: `${g.grams} g`, lookup: g.lookup, grams: g.grams, kcal: g.per100.kcal * f, proteinG: g.per100.proteinG * f, fatG: g.per100.fatG * f, carbsG: g.per100.carbsG * f, ...(g.per100.fibreG != null ? { fibreG: g.per100.fibreG * f } : {}), ...scaleExtras(g.per100, f), confidence: "medium" };
+  const label = g.source === "label" ? { source: "label" as const, sourceUrl: g.sourceUrl, per100: g.per100, packaged: true } : { source: "estimate" as const };
+  return { label: g.name, serving: `${g.grams} g`, lookup: g.lookup, grams: g.grams, kcal: g.per100.kcal * f, proteinG: g.per100.proteinG * f, fatG: g.per100.fatG * f, carbsG: g.per100.carbsG * f, ...(g.per100.fibreG != null ? { fibreG: g.per100.fibreG * f } : {}), ...scaleExtras(g.per100, f), confidence: "medium", ...label };
 }
 
 // ── Failures ──

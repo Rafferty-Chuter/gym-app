@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import cofidJson from "@/lib/food/data/cofid.json";
 import { cofidToItems, type CofidData } from "@/lib/food/cofid";
-import { acceptMatch, cleanLookup, eatenMacros, estimateCount, matchIngredient, perServing, recipeConfidence, recipeTotals, resolveIngredient, servingLabel, type RecipeIngredient } from "@/lib/food/recipe";
+import { acceptMatch, cleanLookup, eatenMacros, estimateCount, matchIngredient, MATCH_AGREEMENT_RATIO, perServing, recipeConfidence, recipeTotals, resolveIngredient, resolveItem, rowAgrees, servingLabel, type RecipeIngredient } from "@/lib/food/recipe";
 
 const items = cofidToItems((cofidJson as CofidData).foods);
 
@@ -70,15 +70,44 @@ describe("ingredient matching", () => {
   });
 
   it("uses the base list when matched and the estimate when not", () => {
-    const hit = resolveIngredient(items, { name: "mince", lookup: "beef mince raw", grams: 500.4, per100: est });
+    const hit = resolveIngredient(items, { name: "mince", lookup: "beef mince raw", grams: 500.4, per100: { ...est, kcal: 220 } });
     expect(hit.source).toBe("cofid");
-    expect(hit.matched).toMatch(/^Beef, mince/);
+    expect(hit.matched).toBe("Beef, mince, raw");
     expect(hit.grams).toBe(500);
-    expect(hit.per100.kcal).not.toBe(100);
+    expect(hit.per100.kcal).toBe(225);
     const miss = resolveIngredient(items, { name: "secret sauce", lookup: "zzzz unknown sauce", grams: 50, per100: est });
     expect(miss.source).toBe("estimate");
     expect(miss.per100).toEqual(est);
     expect(miss.matched).toBeUndefined();
+  });
+});
+
+describe("a row must agree with the model's own figure (IN15)", () => {
+  it("never puts 5% mince at standard mince's numbers", () => {
+    // The founder's chilli: 500 g of 5% mince came back at 1,125 kcal from "Beef, mince, raw".
+    const lean = resolveIngredient(items, { name: "5% beef mince", lookup: "beef mince raw", grams: 500, per100: { kcal: 124, proteinG: 21, fatG: 5, carbsG: 0 } });
+    expect(lean.matched ?? "").not.toBe("Beef, mince, raw");
+    expect((lean.per100.kcal * lean.grams) / 100).toBeLessThan(700);
+    const named = resolveIngredient(items, { name: "5% beef mince", lookup: "beef mince extra lean raw", grams: 500, per100: { kcal: 124, proteinG: 21, fatG: 5, carbsG: 0 } });
+    expect(named.matched).toBe("Beef, mince, raw, extra lean");
+  });
+
+  it("takes grilled breast without skin when the model counted it skinless", () => {
+    const breast = { label: "Chicken breast, grilled", serving: "200 g", lookup: "chicken breast grilled", grams: 200, proteinG: 64, fatG: 4, carbsG: 0, confidence: "medium" as const };
+    expect(resolveItem(items, { ...breast, kcal: 300 }).matched).toMatch(/^Chicken, breast, grilled (with|without) skin, meat only$/);
+    expect(resolveItem(items, { ...breast, kcal: 300 }).kcal).toBeLessThan(300);
+    expect(resolveItem(items, { ...breast, kcal: 346, fatG: 13 }).matched).toBe("Chicken, breast, grilled, meat and skin");
+  });
+
+  it("agrees within the ratio, or within the slack for light foods", () => {
+    expect(rowAgrees(225, 124)).toBe(false);
+    expect(rowAgrees(173, 148)).toBe(false);
+    expect(rowAgrees(130, 124)).toBe(true);
+    expect(rowAgrees(24, 34)).toBe(true);
+    expect(rowAgrees(225 * MATCH_AGREEMENT_RATIO, 225)).toBe(true);
+    expect(rowAgrees(225 * MATCH_AGREEMENT_RATIO + 1, 225)).toBe(false);
+    expect(rowAgrees(500, 0)).toBe(true);
+    expect(rowAgrees(500, undefined)).toBe(true);
   });
 });
 

@@ -3,7 +3,6 @@ import pepesJson from "@/lib/food/data/pepes.json";
 import cofidJson from "@/lib/food/data/cofid.json";
 import { cofidToItems, type CofidData } from "@/lib/food/cofid";
 import { CHAIN_SEARCH_LIMIT, SAUCE_FLAVOUR, chainDishFood, menuDishFor, menuPrompt, menusNamedIn, normalise, pepesMenu, resolveWithMenus, searchChainDishes, type PepesData } from "@/lib/food/chainMenus";
-import { dishesToCheck } from "@/lib/food/published";
 import type { ItemDraft } from "@/lib/food/recipe";
 
 const data = pepesJson as unknown as PepesData;
@@ -91,7 +90,6 @@ describe("a Pepe's dish in Describe", () => {
     const item = resolveWithMenus(menus, base, draft());
     expect(item).toMatchObject({ label: "1/2 Chicken, Pepe's", kcal: 1001, proteinG: 126, fatG: 49, carbsG: 15, sodiumMg: 3040, satFatG: 11.6, confidence: "high", publishedBy: "pepes.co.uk", sourceId: "chain:pepes:1-2-chicken", grams: 450 });
     expect(item.alcoholG).toBe(0);
-    expect(dishesToCheck([item])).toEqual([]);
   });
 
   it("matches the name however the dash is typed, and only for Pepe's items", () => {
@@ -101,12 +99,11 @@ describe("a Pepe's dish in Describe", () => {
     expect(menuDishFor(menus, draft({ label: "Onion rings", lookup: "onion rings", chain: false }))).toBeNull();
   });
 
-  it("checks a Pepe's dish not on the menu on the web, never on a generic row", () => {
+  it("keeps a Pepe's dish not on the menu as the estimate, never a generic row", () => {
     const item = resolveWithMenus(menus, base, draft({ label: "Chicken platter, Pepe's", lookup: "chicken roasted" }));
     expect(item.matched).toBeUndefined();
     expect(item.publishedBy).toBeUndefined();
     expect(item.kcal).toBe(560);
-    expect(dishesToCheck([item])).toEqual([0]);
   });
 
   it("leaves everything else as before", () => {

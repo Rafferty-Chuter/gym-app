@@ -5,8 +5,8 @@ import { FOOD_PARSE_ERRORS, type FoodParseOutputData } from "@/lib/physique/food
 
 const NONE = { sodiumMg: null, sugarG: null, satFatG: null, alcoholG: null };
 const per100 = { kcal: 100, proteinG: 10, fatG: 5, carbsG: 10, fibreG: 2, ...NONE };
-const ing = (name: string, grams: number) => ({ name, lookup: name, grams, per100 });
-const item = (label: string, grams = 100) => ({ label, serving: "1 portion", lookup: label, grams, kcal: 200, proteinG: 10, fatG: 8, carbsG: 20, fibreG: 3, ...NONE, confidence: "medium" as const, portions: [] as { label: string; factor: number }[], chain: false, packaged: false });
+const ing = (name: string, grams: number) => ({ name, lookup: name, grams, per100, source: "estimate" as const, sourceUrl: "" });
+const item = (label: string, grams = 100) => ({ label, serving: "1 portion", lookup: label, grams, kcal: 200, proteinG: 10, fatG: 8, carbsG: 20, fibreG: 3, ...NONE, confidence: "medium" as const, portions: [] as { label: string; factor: number }[], chain: false, packaged: false, source: "estimate" as const, sourceUrl: "", per100: null });
 const reply = (over: Partial<FoodParseOutputData>): FoodParseOutputData => ({ kind: "meal", items: [], recipe: { name: "", servings: 1, ingredients: [] }, ...over });
 
 describe("reading the text", () => {
@@ -46,6 +46,10 @@ describe("making the reply safe", () => {
     expect(shortText(long, MAX_NAME_CHARS).length).toBeLessThanOrEqual(MAX_NAME_CHARS);
     expect(shortText(long, MAX_NAME_CHARS)).toMatch(/^Slow cooked Moroccan/);
     expect(shortText(long, MAX_NAME_CHARS).endsWith(" ")).toBe(false);
+    expect(shortText("2 single shots (1 per latte), about 60 ml", 40)).toBe("2 single shots (1 per latte)");
+    expect(shortText("Chicken katsu curry, Wagamama, regular size with extra sauce", 40)).toBe("Chicken katsu curry, Wagamama");
+    expect(shortText("1 large bowl; about 350 g cooked weight with sauce", 40)).toBe("1 large bowl; about 350 g cooked weight");
+    expect(shortText("440 ml (220 ml in each of 2 lattes)", 40)).toBe("440 ml (220 ml in each of 2 lattes)");
     const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: long, servings: 4, ingredients: [ing("lamb", 1200)] } }), "recipe");
     expect(out.recipe?.name.length).toBeLessThanOrEqual(MAX_NAME_CHARS);
   });
@@ -61,10 +65,10 @@ describe("making the reply safe", () => {
 
   it("clamps numbers, caps the list and drops ingredients with no weight", () => {
     const many = Array.from({ length: 55 }, (_, i) => ing(`ingredient ${i}`, 10));
-    const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Big", servings: 6, ingredients: [...many, ing("salt", 0), { name: "lard", lookup: "lard", grams: 50, per100: { kcal: 1500, proteinG: -2, fatG: 160, carbsG: 0, fibreG: 0, ...NONE } }] } }), "recipe");
+    const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Big", servings: 6, ingredients: [...many, ing("salt", 0), { name: "lard", lookup: "lard", grams: 50, per100: { kcal: 1500, proteinG: -2, fatG: 160, carbsG: 0, fibreG: 0, ...NONE }, source: "estimate", sourceUrl: "" }] } }), "recipe");
     expect(out.recipe?.ingredients.length).toBe(MAX_INGREDIENTS);
     expect(out.recipe?.ingredients.some((g) => g.name === "salt")).toBe(false);
-    const lard = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Lard", servings: 1, ingredients: [{ name: "lard", lookup: "lard", grams: 50, per100: { kcal: 1500, proteinG: -2, fatG: 160, carbsG: 0, fibreG: 400, ...NONE } }] } }), "recipe").recipe!.ingredients[0];
+    const lard = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Lard", servings: 1, ingredients: [{ name: "lard", lookup: "lard", grams: 50, per100: { kcal: 1500, proteinG: -2, fatG: 160, carbsG: 0, fibreG: 400, ...NONE }, source: "estimate", sourceUrl: "" }] } }), "recipe").recipe!.ingredients[0];
     expect(lard.per100).toEqual({ kcal: 900, proteinG: 0, fatG: 100, carbsG: 0, fibreG: 60 });
   });
 
@@ -120,7 +124,7 @@ describe("energy check on estimates", () => {
   });
 
   it("is applied to every estimate in a reply", () => {
-    const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Curry", servings: 4, ingredients: [{ name: "chicken thighs", lookup: "chicken thigh raw", grams: 1000, per100: { kcal: 120, proteinG: 19, fatG: 100, carbsG: 0, fibreG: 0, ...NONE } }] } }), "recipe");
+    const out = sanitiseParse(reply({ kind: "recipe", recipe: { name: "Curry", servings: 4, ingredients: [{ name: "chicken thighs", lookup: "chicken thigh raw", grams: 1000, per100: { kcal: 120, proteinG: 19, fatG: 100, carbsG: 0, fibreG: 0, ...NONE }, source: "estimate", sourceUrl: "" }] } }), "recipe");
     expect(out.recipe!.ingredients[0].per100.fatG).toBeCloseTo(4.9);
   });
 });

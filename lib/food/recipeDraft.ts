@@ -47,7 +47,7 @@ export function draftFromPlate(items: readonly PlateItem[]): RecipeDraft {
 }
 
 function plateIngredient(p: PlateItem): RecipeIngredient {
-  const base = { name: p.label, source: p.matched ? ("cofid" as const) : ("estimate" as const), ...(p.matched ? { matched: p.matched } : {}) };
+  const base = { name: p.label, source: p.publishedBy ? (p.fromLabel ? ("label" as const) : ("published" as const)) : p.matched ? ("cofid" as const) : ("estimate" as const), ...(p.matched ? { matched: p.matched } : {}), ...(p.publishedBy ? { publishedBy: p.publishedBy } : {}) };
   const fibre = (f: number) => ({ ...(p.fibreG != null ? { fibreG: p.fibreG * f } : {}), ...scaleExtras(p, f) });
   if (p.grams > 0) {
     const f = 100 / p.grams;

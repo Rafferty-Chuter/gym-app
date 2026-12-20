@@ -12,7 +12,13 @@
 // sufficient to bound cost in the runaway-tab / pathological-user case
 // the brief calls out. The cap is a backstop, not a billing tier.
 
-export const DAILY_INPUT_TOKEN_CAP = 100_000;
+// 400k (was 100k) since IN15: Describe now reads labels and chains' menus
+// on the web itself. In the IN15 eval a chain order counted 21k–37k of
+// the cap (Opus input at its price plus 3,333 a search) and one label
+// read 65k, so 100k blocked a third restaurant meal in a day. 400k is
+// about ten chain or label lookups, roughly £1.50 a day at most for one
+// person; a home-cooked meal with no lookup counts a few hundred.
+export const DAILY_INPUT_TOKEN_CAP = 400_000;
 
 type CounterEntry = {
   /** UTC date string (YYYY-MM-DD) the counter is currently tracking. */

@@ -13,6 +13,18 @@
 import { z } from "zod";
 import type { Recipe, ResolvedItem } from "@/lib/food/recipe";
 
+export const Per100Schema = z.object({
+  kcal: z.number(),
+  proteinG: z.number(),
+  fatG: z.number(),
+  carbsG: z.number(),
+  fibreG: z.number(),
+  sodiumMg: z.number().nullable(),
+  sugarG: z.number().nullable(),
+  satFatG: z.number().nullable(),
+  alcoholG: z.number().nullable(),
+});
+
 export const FoodItemSchema = z.object({
   label: z.string(),
   serving: z.string(),
@@ -38,18 +50,12 @@ export const FoodItemSchema = z.object({
   chain: z.boolean(),
   /** True for a packaged product from a named brand or supermarket range, sold with a nutrition label, so its label is read (IN12). */
   packaged: z.boolean(),
-});
-
-export const Per100Schema = z.object({
-  kcal: z.number(),
-  proteinG: z.number(),
-  fatG: z.number(),
-  carbsG: z.number(),
-  fibreG: z.number(),
-  sodiumMg: z.number().nullable(),
-  sugarG: z.number().nullable(),
-  satFatG: z.number().nullable(),
-  alcoholG: z.number().nullable(),
+  /** Where the numbers came from: a product's label or a chain's published figures read on the web this time, or the model's own estimate (IN15). */
+  source: z.enum(["label", "published", "estimate"]),
+  /** The page a label or published figures were read from; empty for an estimate (IN15). */
+  sourceUrl: z.string(),
+  /** A label's own figures per 100 g (per 100 ml for a drink), so the server scales them to the amount; null unless `source` is "label" (IN15). */
+  per100: Per100Schema.nullable(),
 });
 
 export const RecipeIngredientSchema = z.object({
@@ -58,8 +64,12 @@ export const RecipeIngredientSchema = z.object({
   /** One to three plain words naming the generic food for the UK base list: "beef mince raw". */
   lookup: z.string(),
   grams: z.number(),
-  /** The model's own per-100 g estimate, used only when the base list has no match. */
+  /** Per 100 g: the product's label when `source` is "label", otherwise the model's own estimate, used only when the base list has no close match. */
   per100: Per100Schema,
+  /** "label" when a branded ingredient's label was read on the web this time, "estimate" otherwise (IN15). */
+  source: z.enum(["label", "estimate"]),
+  /** The page the label was read from; empty for an estimate (IN15). */
+  sourceUrl: z.string(),
 });
 
 export const RecipeSchema = z.object({

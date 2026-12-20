@@ -15,8 +15,8 @@ import { FOOD_PARSE_ERRORS, type FoodParseError, type FoodParseResponse, type Pa
 import type { Macros } from "@/lib/food/types";
 import type { FoodInput } from "@/lib/physique/io/foodData";
 
-/** Past the route's own 60 s limit, so the server's answer wins when there is one. OURS. */
-const CLIENT_TIMEOUT_MS = 65_000;
+/** Past the route's own 120 s limit, so the server's answer wins when there is one. OURS. */
+const CLIENT_TIMEOUT_MS = 125_000;
 
 const n = (v: number) => Math.round(v).toLocaleString("en-GB");
 const servingsText = (v: number) => `${formatAmount(v)} ${v === 1 ? "serving" : "servings"}`;
@@ -284,7 +284,7 @@ function Reading({ recipe }: { recipe: boolean }) {
         ))}
       </ul>
       <p className="px-1 text-[12px]" style={{ color: "var(--text-tertiary)" }} aria-live="polite">
-        {recipe ? "Matching each ingredient to the UK food database. A long recipe takes up to half a minute." : "Matching each food to the UK food database. A chain's dish or a branded product is checked against its published figures or label, which takes up to 20 seconds."}
+        {recipe ? "Working out each ingredient and its amount. A long recipe takes up to a minute." : "Working out each food and its amount. A branded product or a chain's dish is read from its label or menu online, which can take up to a minute."}
       </p>
     </>
   );
@@ -293,7 +293,9 @@ function Reading({ recipe }: { recipe: boolean }) {
 function Result({ d, consumedKcal, targetKcal }: { d: DescribeState; consumedKcal: number; targetKcal: number | null }) {
   const isRecipe = d.kind === "recipe" && d.recipe;
   const estimates = isRecipe && d.recipe ? estimateCount(d.recipe.ingredients) : d.plate.filter((p) => !p.matched && !p.publishedBy).length;
-  const from = !isRecipe && d.plate.some((p) => p.publishedBy) ? "the UK food database or published figures" : "the UK food database";
+  const labels = !isRecipe && d.plate.some((p) => p.fromLabel);
+  const published = !isRecipe && d.plate.some((p) => p.publishedBy && !p.fromLabel);
+  const from = labels && published ? "the UK food database, labels or published figures" : labels ? "the UK food database or labels" : published ? "the UK food database or published figures" : "the UK food database";
   const note = isRecipe
     ? estimates === 0
       ? "Every ingredient matched the UK food database. Check the grams; logging it keeps one serving under Saved."

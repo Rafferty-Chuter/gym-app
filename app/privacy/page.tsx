@@ -95,8 +95,8 @@ export default function PrivacyPage() {
       body: (
         <ul>
           <li>
-            {/* src: app/api/food/parse/route.ts (text → Anthropic); lib/food/published.ts publishedRequest (the lookup carries each dish's label and serving only) → lib/server/foodLookup.ts */}
-            <strong>Describe a meal:</strong>{" "}your text goes to Anthropic (Claude) to work out the foods. A chain dish&apos;s nutrition is looked up on the web by its name and size only.
+            {/* src: app/api/food/parse/route.ts → lib/server/foodDescribe.ts (text → Anthropic; Claude's own web search and fetch, run by Anthropic, for labels and chains' published figures, IN15) */}
+            <strong>Describe a meal:</strong>{" "}your text goes to Anthropic (Claude) to work out the foods. For a branded product or a chain&apos;s dish, Claude searches the web for its label or published nutrition by the food&apos;s name.
           </li>
           <li>
             {/* src: lib/features.ts ASSISTANT_ENABLED = false (the route answers 404). TR1: the separate, off-by-default AI consent (hasAiConsent). What it sends: app/assistant/page.tsx request body, lib/physique/io/payload.ts */}

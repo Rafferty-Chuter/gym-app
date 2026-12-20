@@ -199,7 +199,7 @@ export function menuPrompt(menus: readonly ChainMenu[]): string {
         `For an item from ${m.chain}: set "chain" true, put "${m.chain}" in its label, and set "lookup" to the dish's name exactly as on this list. ` +
         `Pick the size the text names ("large fries" is "Fries – Large"; chips are fries; "half chicken" is "1/2 Chicken"), regular when it names none. ` +
         `One item per dish ordered: two of a dish are two items, and a meal is its parts, each its own item (the dish, regular fries unless said otherwise, and the drink and dip when named). ` +
-        `When the dish is not on the list, leave lookup empty.`,
+        `These figures are held here, so do not search the web for a dish on this list. When the dish is not on the list, leave lookup empty.`,
     )
     .join("\n");
 }

@@ -11,7 +11,8 @@ import { knownFibre } from "@/lib/food/fibre";
 import { EXTRA_KEYS, pickExtras, scaleExtras, sumExtras, type Extras } from "@/lib/food/extras";
 import type { FoodItem, Macros, Per100 } from "@/lib/food/types";
 
-export type IngredientSource = "cofid" | "estimate";
+/** Where an ingredient's numbers came from: a base-list row, a product's label or a chain's published figures read on the web (IN15), or the model's estimate. */
+export type IngredientSource = "cofid" | "label" | "published" | "estimate";
 
 export type RecipeIngredient = {
   /** As written by the user ("a jar of passata"), shortened by the model. */
@@ -22,6 +23,8 @@ export type RecipeIngredient = {
   source: IngredientSource;
   /** The CoFID name the numbers came from, when `source` is "cofid". */
   matched?: string;
+  /** The site a label or published figures were read from, when `source` is "label" or "published" (IN15). */
+  publishedBy?: string;
   /**
    * Set when the ingredient is counted, not weighed ("1 bowl" of a takeaway
    * curry): `grams / 100` is then the number of portions and `per100` is one
@@ -33,8 +36,11 @@ export type RecipeIngredient = {
 
 export type Recipe = { name: string; servings: number; ingredients: RecipeIngredient[] };
 
-/** An ingredient the model has parsed but the base list has not yet been asked about. */
-export type IngredientDraft = { name: string; lookup: string; grams: number; per100: Per100 };
+/**
+ * An ingredient the model has parsed but the base list has not yet been asked about.
+ * `source` "label" marks a branded ingredient whose label the model read on the web, at `sourceUrl` (IN15).
+ */
+export type IngredientDraft = { name: string; lookup: string; grams: number; per100: Per100; source?: "label" | "estimate"; sourceUrl?: string };
 
 /** Servings a recipe can make. More than this is catering, not a meal. OURS. */
 export const MAX_SERVINGS = 50;
@@ -101,7 +107,34 @@ export function cleanLookup(lookup: string): string {
 export type MatchOptions = {
   /** Recipe ingredients are weighed as bought: with no state named, the raw row is tried first. */
   preferRaw?: boolean;
+  /**
+   * The model's own calories per 100 g for the food as described (IN15). A
+   * row that does not agree with it (`rowAgrees`) is a different food or
+   * state ("Beef, mince, raw" for 5% mince) and is skipped, and among rows
+   * named equally well the closest wins (grilled breast without skin, not
+   * with it). Unset or 0: every row is considered.
+   */
+  kcalPer100?: number;
 };
+
+/**
+ * A base-list row stands for the food the model described only when their
+ * calories per 100 g are within this factor of each other (IN15). The
+ * model now reasons about the cut, fat level, skin and cooking before it
+ * answers, and CoFID's rows for one food differ by more than this between
+ * those (5% mince 130 kcal, standard 225; grilled breast 148 without skin,
+ * 173 with), so a wider gap means the words matched another food. OURS.
+ */
+export const MATCH_AGREEMENT_RATIO = 1.15;
+/** Calories per 100 g within which any two figures agree, for foods too light for a ratio to mean much (broccoli 24 boiled, 34 raw). OURS. */
+export const MATCH_AGREEMENT_SLACK_KCAL = 15;
+
+/** True when a row's calories per 100 g agree with the model's own figure for the food (IN15); always true when the model gave none. */
+export function rowAgrees(rowKcalPer100: number, estimateKcalPer100: number | undefined): boolean {
+  if (!(estimateKcalPer100 != null && estimateKcalPer100 > 0)) return true;
+  if (Math.abs(rowKcalPer100 - estimateKcalPer100) <= MATCH_AGREEMENT_SLACK_KCAL) return true;
+  return rowKcalPer100 <= estimateKcalPer100 * MATCH_AGREEMENT_RATIO && rowKcalPer100 >= estimateKcalPer100 / MATCH_AGREEMENT_RATIO;
+}
 
 /**
  * The base-list row for a lookup, or null. A hit must pass `acceptMatch`,
@@ -119,8 +152,10 @@ export type MatchOptions = {
  * the default variety, so "pasta dried" takes "Pasta, white, dried, raw".
  * A pasta shape is also tried as plain pasta (dried, when no state is
  * named) and the better rank wins.
- * Ties keep the search order. With `preferRaw` and no state word, a plain
- * "<lookup> raw" row is tried first and the lookup as given after it.
+ * With `kcalPer100`, rows that disagree with it are skipped and ties go
+ * to the closest; otherwise ties keep the search order. With `preferRaw`
+ * and no state word, a plain "<lookup> raw" row is tried first and the
+ * lookup as given after it.
  */
 export function matchIngredient(items: readonly FoodItem[], lookup: string, options: MatchOptions = {}): FoodItem | null {
   const q = cleanLookup(lookup);
@@ -132,7 +167,7 @@ export function matchIngredient(items: readonly FoodItem[], lookup: string, opti
   const queries = [q, ...asPasta];
   const best = (suffix: string) =>
     queries.reduce<{ item: FoodItem; rank: number } | null>((acc, query) => {
-      const m = bestMatch(items, `${query}${suffix}`);
+      const m = bestMatch(items, `${query}${suffix}`, options.kcalPer100);
       return m && (!acc || m.rank < acc.rank) ? m : acc;
     }, null);
   if (options.preferRaw && !stated) {
@@ -143,7 +178,7 @@ export function matchIngredient(items: readonly FoodItem[], lookup: string, opti
   return best("")?.item ?? null;
 }
 
-function bestMatch(items: readonly FoodItem[], q: string): { item: FoodItem; rank: number } | null {
+function bestMatch(items: readonly FoodItem[], q: string, kcalPer100?: number): { item: FoodItem; rank: number } | null {
   const qList = normalise(q);
   const qWords = new Set(qList);
   const withJoined = (words: string[]) => {
@@ -151,9 +186,10 @@ function bestMatch(items: readonly FoodItem[], q: string): { item: FoodItem; ran
     for (let i = 0; i + 1 < words.length; i++) out.add(words[i] + words[i + 1]);
     return out;
   };
-  let best: { item: FoodItem; rank: number } | null = null;
+  let best: { item: FoodItem; rank: number; gap: number } | null = null;
   for (const hit of searchFoods(items, q, MATCH_CANDIDATES)) {
     if (!acceptMatch(q, hit.name)) continue;
+    if (!rowAgrees(hit.per100.kcal, kcalPer100)) continue;
     const segments = hit.name.split(",");
     const head = normalise(segments[0]);
     // After a category, the food can sit in the next two segments ("Pasta, wholewheat, spaghetti"); "with tinned tomatoes" is an addition, not the food,
@@ -169,19 +205,22 @@ function bestMatch(items: readonly FoodItem[], q: string): { item: FoodItem; ran
     const preserved = words.filter((w) => (PRESERVED_WORDS.has(w) || NON_DEFAULT_WORDS.has(w)) && !qWords.has(w)).length;
     const part = words.some((w) => PART_WORDS.has(w) && !qWords.has(w));
     const rank = (headClean ? 0 : RANK_HEAD_EXTRA) + preserved * RANK_PRESERVED + (part ? RANK_PART : 0) + extra;
-    if (!best || rank < best.rank) best = { item: hit, rank };
+    const gap = kcalPer100 && kcalPer100 > 0 ? Math.abs(hit.per100.kcal - kcalPer100) : 0;
+    if (!best || rank < best.rank || (rank === best.rank && gap < best.gap)) best = { item: hit, rank, gap };
   }
-  return best;
+  return best && { item: best.item, rank: best.rank };
 }
 
 /**
- * Base-list numbers when the lookup matches, otherwise the model's
+ * Base-list numbers when the lookup matches a row that agrees with the
+ * model's own per-100 g figure (`rowAgrees`, IN15), otherwise the model's
  * estimate, marked as such. A matched row without a fibre value takes the
  * model's fibre estimate for that one number (F7), and the same for each
- * extra (IN6).
+ * extra (IN6). A label the model read is applied before this, by
+ * `ingredientFromLabel` in lib/food/published.ts.
  */
 export function resolveIngredient(items: readonly FoodItem[], draft: IngredientDraft): RecipeIngredient {
-  const hit = matchIngredient(items, draft.lookup || draft.name, { preferRaw: true });
+  const hit = matchIngredient(items, draft.lookup || draft.name, { preferRaw: true, kcalPer100: draft.per100.kcal });
   const grams = Math.max(0, Math.round(draft.grams));
   if (hit) return { name: draft.name, grams, per100: withFallbacks(hit.per100, draft.per100), source: "cofid", matched: hit.name };
   return { name: draft.name, grams, per100: draft.per100, source: "estimate" };
@@ -244,21 +283,23 @@ export function servingLabel(eaten: number, servings: number): string {
   return `${n} ${eaten === 1 ? "serving" : "servings"} of ${servings}`;
 }
 
-/** High when every ingredient came from the base list, medium when any is the model's estimate. */
+/** High when every ingredient came from the base list, a label or published figures, medium when any is the model's estimate. */
 export function recipeConfidence(ingredients: readonly RecipeIngredient[]): "high" | "medium" | "low" {
   if (ingredients.length === 0) return "low";
-  return ingredients.every((i) => i.source === "cofid") ? "high" : "medium";
+  return ingredients.every((i) => i.source !== "estimate") ? "high" : "medium";
 }
 
 /** Another common size of a described food, as a multiple of what was described: "1 slice" of a whole 12-inch pizza is 0.125 (F8). */
 export type PortionOption = { label: string; factor: number };
 
 /**
- * A described food as the model returns it: its own estimate plus a lookup and grams for the base list.
+ * A described food as the model returns it: its numbers plus a lookup and grams for the base list.
  * `portions` are the other sizes it is commonly had in; `chain` marks a dish from a chain or brand that publishes its nutrition (F8);
  * `packaged` a branded product sold with a nutrition label, weighed on its own (IN12).
+ * `source` says where the model got the numbers: a label (`per100` holds its figures) or a chain's published figures read on the web at
+ * `sourceUrl`, or its own estimate (IN15); lib/food/published.ts checks the page was one it actually read.
  */
-export type ItemDraft = { label: string; serving: string; lookup: string; grams: number; kcal: number; proteinG: number; fatG: number; carbsG: number; fibreG?: number; confidence: "high" | "medium" | "low"; portions?: PortionOption[]; chain?: boolean; packaged?: boolean } & Extras;
+export type ItemDraft = { label: string; serving: string; lookup: string; grams: number; kcal: number; proteinG: number; fatG: number; carbsG: number; fibreG?: number; confidence: "high" | "medium" | "low"; portions?: PortionOption[]; chain?: boolean; packaged?: boolean; source?: "label" | "published" | "estimate"; sourceUrl?: string; per100?: Per100 | null } & Extras;
 
 /**
  * A described food after the base list has been asked: base-list numbers and the matched name when it fit, the estimate otherwise.
@@ -269,18 +310,9 @@ export type ItemDraft = { label: string; serving: string; lookup: string; grams:
 export type ResolvedItem = ItemDraft & { matched?: string; sourceId?: string; publishedBy?: string; fromLabel?: boolean };
 
 /**
- * A base-list row whose calories for the weight are more than this many
- * times the model's own estimate, either way, is taken for a wrong match
- * (a lookup of "chips" landing on a chocolate-chip snack), and the
- * estimate stands. Wide enough that an estimate a third out still takes
- * the row's numbers (F8). OURS.
- */
-export const MATCH_AGREEMENT_RATIO = 1.75;
-
-/**
  * A meal item takes the base list's numbers when its lookup matches, the
  * model gave a weight and the row agrees with the model's own estimate
- * within MATCH_AGREEMENT_RATIO, so "2 eggs, fried" becomes 120 g of
+ * per 100 g (`rowAgrees`, IN15), so "2 eggs, fried" becomes 120 g of
  * "Eggs, chicken, fried" at CoFID's values with high confidence.
  * Otherwise the model's own estimate stands, with its confidence as given. Fibre follows
  * the same rule, with the model's estimate standing in where the matched
@@ -290,10 +322,7 @@ export const MATCH_AGREEMENT_RATIO = 1.75;
  */
 export function resolveItem(items: readonly FoodItem[], draft: ItemDraft): ResolvedItem {
   const grams = Math.max(0, Math.round(draft.grams));
-  const found = grams > 0 && !draft.packaged ? matchIngredient(items, draft.lookup) : null;
-  const rowKcal = found ? (found.per100.kcal * grams) / 100 : 0;
-  const agrees = draft.kcal <= 0 || (rowKcal <= draft.kcal * MATCH_AGREEMENT_RATIO && rowKcal >= draft.kcal / MATCH_AGREEMENT_RATIO);
-  const hit = found && agrees ? found : null;
+  const hit = grams > 0 && !draft.packaged ? matchIngredient(items, draft.lookup, { kcalPer100: (draft.kcal * 100) / grams }) : null;
   const fibre = (g: number | undefined) => (g == null ? {} : { fibreG: Math.round(g * 10) / 10 });
   if (!hit) return { ...draft, grams, kcal: Math.round(draft.kcal), proteinG: Math.round(draft.proteinG), fatG: Math.round(draft.fatG), carbsG: Math.round(draft.carbsG), ...fibre(draft.fibreG), ...pickExtras(draft) };
   const f = grams / 100;
