@@ -100,33 +100,47 @@ export function computeAvgRIRForCoachDecisions(
   return getAverageRIRForExercise(collectAllSetsFromWorkouts(workouts));
 }
 
+/**
+ * The workout history in a stored `workoutHistory` value, with legacy
+ * exercise names ("dumbell" / "TricEp" etc.) cleaned. `changed` says the
+ * names were rewritten, so the device can persist the clean copy. Pure:
+ * the server reads synced history through it too (the Claude connector).
+ */
+export function parseWorkoutHistory(raw: string | null): { workouts: StoredWorkout[]; changed: boolean } {
+  if (!raw) return { workouts: [], changed: false };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { workouts: [], changed: false };
+  }
+  if (!Array.isArray(parsed)) return { workouts: [], changed: false };
+  let changed = false;
+  const workouts = (parsed as StoredWorkout[]).map((w) => ({
+    ...w,
+    exercises: (w.exercises ?? []).map((ex) => {
+      const cleaned = normalizeExerciseName(ex.name ?? "");
+      if (cleaned !== ex.name) changed = true;
+      return { ...ex, name: cleaned };
+    }),
+  }));
+  return { workouts, changed };
+}
+
 export function getWorkoutHistory(): StoredWorkout[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(WORKOUT_HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    // One-time migration of legacy exercise names ("dumbell" / "TricEp" etc.).
-    // We mutate a copy, persist back only if anything changed, so the bad
+    const { workouts, changed } = parseWorkoutHistory(localStorage.getItem(WORKOUT_HISTORY_KEY));
+    // One-time migration: persist the cleaned names only if anything changed, so the bad
     // spellings disappear instead of being just hidden by display formatters.
-    let changed = false;
-    const migrated = (parsed as StoredWorkout[]).map((w) => ({
-      ...w,
-      exercises: (w.exercises ?? []).map((ex) => {
-        const cleaned = normalizeExerciseName(ex.name ?? "");
-        if (cleaned !== ex.name) changed = true;
-        return { ...ex, name: cleaned };
-      }),
-    }));
     if (changed) {
       try {
-        localStorage.setItem(WORKOUT_HISTORY_KEY, JSON.stringify(migrated));
+        localStorage.setItem(WORKOUT_HISTORY_KEY, JSON.stringify(workouts));
       } catch {
         /* ignore persistence failure — migrated copy still returned */
       }
     }
-    return migrated;
+    return workouts;
   } catch {
     return [];
   }

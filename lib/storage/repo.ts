@@ -29,6 +29,16 @@ function fail(result: KvResult): never {
   throw new Error(`Storage write failed: ${result.ok ? "unknown" : result.error}`);
 }
 
+/**
+ * A repo's records in a parsed stored value: objects with a string id,
+ * sorted by date, then loggedAt, then id. Anything else reads as none.
+ * Pure, so the server reads synced records the way the device does.
+ */
+export function entitiesFrom<T extends Entity>(raw: unknown): T[] {
+  const items = Array.isArray(raw) ? (raw as T[]).filter((x) => x && typeof x.id === "string") : [];
+  return sortEntities(items);
+}
+
 function sortEntities<T extends Entity>(items: T[]): T[] {
   return items.sort((a, b) => {
     const da = a.date ?? "";
@@ -49,9 +59,7 @@ export function createRepo<T extends Entity>(key: string): Repo<T> {
   function load(): readonly T[] {
     ensureKeySubscription();
     if (cache) return cache;
-    const raw = kvGet<unknown>(key);
-    const items = Array.isArray(raw) ? (raw as T[]).filter((x) => x && typeof x.id === "string") : [];
-    cache = Object.freeze(sortEntities(items));
+    cache = Object.freeze(entitiesFrom<T>(kvGet<unknown>(key)));
     return cache;
   }
 

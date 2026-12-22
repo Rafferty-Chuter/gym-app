@@ -1,0 +1,37 @@
+# C1 — Liftworks in Claude (connector)
+
+Claude can now read your Liftworks account and add food to it, from any chat on the Claude app, claude.ai, Claude desktop or Claude Code. It runs on your Claude plan, so it costs no API credit. It is the first piece of the founder's 2026-12-22 direction: food, workouts and health going to Claude, then a laptop dashboard on top.
+
+## What it does
+
+The connector is a remote MCP server at `/api/mcp` on the live site. Claude signs in to it with your app account. Every read and write then goes through that account's own row-level security, the same rules the phone's sync uses, so it can only ever see your rows.
+
+| Tool | What Claude gets |
+|---|---|
+| `get_summary` | The app's read of today: latest and average weight, rate per week (kg first), goal, maintenance, targets, food, strength and sleep, the verdict and flags, the top Spotted findings, today's food so far and the last 7 days |
+| `get_days` | Up to 31 days in full: weigh-in, each food entry with its id, sleep, steps, active calories, workouts with sets, and Apple Health workouts |
+| `get_workouts` | Logged workouts, newest first, every set |
+| `log_food` | Adds food entries (one per food, with its macros). They reach the phone on its next sync |
+| `delete_food` | Removes one entry by id, after asking you |
+
+The numbers come from the app's own engines, run on the server over your synced data. A test checks that the server's analysis matches the phone's for the same history. Claude is told to quote those numbers and not work out its own.
+
+Your data only reaches the connector once the phone has synced it, so you need to be signed in on the phone with sync on (Profile → Account). `dataSyncedAt` in each answer says how fresh it is.
+
+## Set up (founder, once, about 10 minutes)
+
+1. **Supabase → Authentication → OAuth Server.** Turn on the OAuth 2.1 server (beta, available on the Free plan). Set **Authorization path** to `/oauth/consent`. Turn on **Dynamic client registration**: Claude registers itself the first time it connects.
+2. **Supabase → Authentication → URL Configuration.** Check that **Site URL** is the live site, `https://gym-app-eta-nine.vercel.app` (or your domain). Supabase sends the sign-in to Site URL + `/oauth/consent`.
+3. **Deploy.** Merge this branch into `main`; Vercel deploys it.
+4. **Check the discovery page** opens: `https://gym-app-eta-nine.vercel.app/.well-known/oauth-protected-resource/api/mcp` should show JSON naming your Supabase project.
+5. **Claude → Settings → Connectors → Add custom connector.** Name it Liftworks and use the URL `https://gym-app-eta-nine.vercel.app/api/mcp`. Press Connect. A page opens: sign in with your app email and the 6-digit code, then press **Allow**. Connectors you add on claude.ai also show up in the Claude iPhone app.
+6. Ask Claude "how's my cut going?" or "log a pint of Peroni". The first time it uses each tool, Claude asks whether it may.
+
+To disconnect, remove the connector in Claude's settings. To cut every connection off at once, turn the OAuth server off in Supabase.
+
+## Notes
+
+- **Your signing key is already the right kind.** The project's JWT key is ES256 (asymmetric), so token checks happen on the server with no extra call to Supabase.
+- **Health data.** The route never logs a value (CLAUDE.md rule 10). What you ask Claude, and what the tools return, are in your Claude chats like anything else you tell it.
+- **Accounts.** The consent page signs in existing accounts only, and signing in there never turns sync on for that browser.
+- **Not covered yet.** Logging weight, sleep or workouts through Claude (the phone and Apple Health do those), and anything from Health Auto Export rows the phone hasn't pulled yet.
