@@ -20,12 +20,16 @@ Your data only reaches the connector once the phone has synced it, so you need t
 
 ## Set up (founder, once, about 10 minutes)
 
+Steps 1 and 2 were done on 2026-12-24. Steps 3 to 6 are left.
+
 1. **Supabase → Authentication → OAuth Server.** Turn on the OAuth 2.1 server (beta, available on the Free plan). Set **Authorization path** to `/oauth/consent`. Turn on **Dynamic client registration**: Claude registers itself the first time it connects.
 2. **Supabase → Authentication → URL Configuration.** Check that **Site URL** is the live site, `https://gym-app-eta-nine.vercel.app` (or your domain). Supabase sends the sign-in to Site URL + `/oauth/consent`.
 3. **Deploy.** Merge this branch into `main`; Vercel deploys it.
 4. **Check the discovery page** opens: `https://gym-app-eta-nine.vercel.app/.well-known/oauth-protected-resource/api/mcp` should show JSON naming your Supabase project.
 5. **Claude → Settings → Connectors → Add custom connector.** Name it Liftworks and use the URL `https://gym-app-eta-nine.vercel.app/api/mcp`. Press Connect. A page opens: sign in with your app email and the 6-digit code, then press **Allow**. Connectors you add on claude.ai also show up in the Claude iPhone app.
 6. Ask Claude "how's my cut going?" or "log a pint of Peroni". The first time it uses each tool, Claude asks whether it may.
+
+The consent page names the app asking and the site it returns you to (claude.ai for Claude). With dynamic registration on, anyone can register an app, so only press Allow on a page you reached from Claude yourself.
 
 To disconnect, remove the connector in Claude's settings. To cut every connection off at once, turn the OAuth server off in Supabase.
 

@@ -25,7 +25,7 @@ type Step =
   | { kind: "loading" }
   | { kind: "email" }
   | { kind: "code"; email: string }
-  | { kind: "ask"; client: string; email: string }
+  | { kind: "ask"; client: string | null; returnsTo: string; email: string }
   | { kind: "leaving" }
   | { kind: "error"; message: string };
 
@@ -71,7 +71,14 @@ function Consent() {
       window.location.assign(data.redirect_url);
       return;
     }
-    setStep({ kind: "ask", client: data.client.name || "Claude", email: data.user.email });
+    // Anyone can register an app with Supabase, so show the name it gave
+    // and where it sends you back to; never fill in a name for it.
+    setStep({
+      kind: "ask",
+      client: data.client.name?.trim() || null,
+      returnsTo: hostOf(data.redirect_uri),
+      email: data.user.email,
+    });
   }
 
   useEffect(() => {
@@ -234,7 +241,10 @@ function Consent() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 rounded-[16px] px-4 py-3.5" style={{ background: "var(--surface)" }}>
         <p className="text-[17px] font-semibold" style={{ color: "var(--text)" }}>
-          {step.client} wants to use your Liftworks account
+          {step.client ?? "An app with no name"} wants to use your Liftworks account
+        </p>
+        <p className="text-[12px]" style={{ color: "var(--text-tertiary)" }}>
+          Sends you back to {step.returnsTo}. Only allow it if you started this from Claude.
         </p>
         <ul className="flex flex-col gap-1 text-[15px] leading-snug" style={{ color: "var(--text-secondary)" }}>
           <li>Read your weight, food, training, sleep and Apple Health days, and the app&apos;s numbers on them</li>
@@ -258,6 +268,15 @@ function Consent() {
       </p>
     </div>
   );
+}
+
+/** The host an app sends you back to (claude.ai for Claude), or the raw value if it doesn't parse. */
+function hostOf(uri: string): string {
+  try {
+    return new URL(uri).host;
+  } catch {
+    return uri;
+  }
 }
 
 function ErrorLine({ text }: { text: string }) {
