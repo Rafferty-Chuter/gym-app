@@ -61,7 +61,8 @@ describe("connector tools", () => {
     expect(tools.map((t) => t.name).sort()).toEqual(["delete_food", "get_days", "get_summary", "get_workouts", "log_food"]);
     expect(tools.find((t) => t.name === "get_summary")?.annotations?.readOnlyHint).toBe(true);
     expect(tools.find((t) => t.name === "delete_food")?.annotations?.destructiveHint).toBe(true);
-    expect(client.getInstructions()).toMatch(/don't recompute/);
+    expect(client.getInstructions()).toMatch(/Think for yourself/);
+    expect(client.getInstructions()).toMatch(/latest weigh-in/);
   });
 
   it("get_summary returns today's food and the latest weigh-in", async () => {

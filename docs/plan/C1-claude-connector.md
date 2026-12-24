@@ -14,7 +14,7 @@ The connector is a remote MCP server at `/api/mcp` on the live site. Claude sign
 | `log_food` | Adds food entries (one per food, with its macros). They reach the phone on its next sync |
 | `delete_food` | Removes one entry by id, after asking you |
 
-The numbers come from the app's own engines, run on the server over your synced data. A test checks that the server's analysis matches the phone's for the same history. Claude is told to quote those numbers and not work out its own.
+The numbers come from the app's own engines, run on the server over your synced data. A test checks that the server's analysis matches the phone's for the same history. Claude is told to treat them as strong evidence but to think for itself: check them against the raw log and each other, say when they don't add up, and keep the app's numbers and its own working apart (the founder's call, 2026-12-24).
 
 Your data only reaches the connector once the phone has synced it, so you need to be signed in on the phone with sync on (Profile → Account). `dataSyncedAt` in each answer says how fresh it is.
 

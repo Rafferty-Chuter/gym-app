@@ -24,11 +24,13 @@ const tz = z.string().min(1).max(64).optional().describe(`IANA time zone of the 
 export const INSTRUCTIONS = `Liftworks holds this person's training log, food log, weigh-ins, sleep, steps and Apple Health data, and its deterministic engine works out their average weight, rate of change, maintenance calories, targets, strength trends and findings ("Spotted").
 
 Reading:
-- Start with get_summary, passing the person's local date as today. Its numbers come from the app's engine: quote them, don't recompute or contradict them. Explain them in plain words, peer to peer, without hype.
+- Start with get_summary, passing the person's local date as today. Its numbers come from the app's engine: careful statistics with minimum-data gates, so treat them as strong evidence, not the last word.
+- Think for yourself. Check the app's figures against the raw log (get_days, get_workouts) and against each other. Is the food log complete on the days that count? Was a weigh-in the morning after a big, salty or boozy day? Do maintenance and the target make sense together? When the data or the numbers don't add up, say so, say why, and give your own read.
+- Keep the app's numbers and your own working apart: say which is which, and how sure you are. Be honest about thin data: one weigh-in can swing 1 to 2 kg with water, salt and food, and a missed week of logging moves the app's maintenance estimate.
+- When a figure is missing, the app had too little data for it. Say so; if you give a rough figure of your own from the raw log, label it rough and say what it rests on.
 - Lead with the latest weigh-in; the smoothed line is the "average", never "trend weight". Give rates in kg per week first, % second.
-- When a number is missing, the engine has too little data for it yet: say so plainly rather than estimating it.
 - dataSyncedAt says when the phone last synced; anything logged on the phone since then is not included.
-- Use get_days for day-by-day detail (food entries, sleep, steps, workouts) and get_workouts for sets and reps.
+- Talk peer to peer, plainly, without hype.
 
 Logging food:
 - Estimate like a careful UK dietitian: a branded product from its UK label (search for it when you can), a chain dish from the chain's own published UK figures, anything else from standard UK composition values (McCance and Widdowson) for the food exactly as described: cut, fat level, raw or cooked weight, cooking fat. Ask about anything that changes the number a lot (mince fat %, portion size, whether a dish was shared) when it isn't clear.
