@@ -45,13 +45,13 @@ describe("dayView", () => {
     expect(day.food.entries.map((e) => e.label)).toEqual(["lunch", "dinner"]);
     expect(day.food.totals).toEqual({ kcal: 1000, proteinG: 60, carbsG: 100, fatG: 40, fibreG: 6, alcoholG: 22.9 });
     expect(day.food.status).toBe("partial");
-    expect(day.weighIn).toEqual({ kg: 84.4, time: "07:02" });
+    expect(day.weighIn).toEqual({ id: "w", kg: 84.4, time: "07:02", source: "manual" });
   });
 
   it("puts a workout on the local day it started, with its sets", () => {
     const d = accountData(values([], [SESSION]));
     const [w] = dayView(d, "2026-10-21", NOW.tz).workouts;
-    expect(w).toEqual({ date: "2026-10-21", start: "18:00", name: "Upper", durationMin: 70, exercises: [{ name: "Bench Press", sets: ["60 kg × 8 (warm-up)", "100 kg × 5 RIR 2"] }] });
+    expect(w).toEqual({ id: "2026-10-21T18:10:00.000Z", date: "2026-10-21", start: "18:00", name: "Upper", durationMin: 70, exercises: [{ name: "Bench Press", sets: ["60 kg × 8 (warm-up)", "100 kg × 5 RIR 2"] }] });
   });
 });
 

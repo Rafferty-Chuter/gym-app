@@ -38,6 +38,8 @@ const r1OrNull = (n: number | null | undefined) => (n == null || !Number.isFinit
 type SetLine = string;
 
 export type WorkoutView = {
+  /** The workout's id for delete_entry: when it finished, as stored. */
+  id: string;
   date: LocalDate | null;
   start: string | null;
   name: string;
@@ -59,7 +61,7 @@ export type FoodEntryView = {
 
 export type DayView = {
   date: LocalDate;
-  weighIn: { kg: number; time: string | null } | null;
+  weighIn: { id: string; kg: number; time: string | null; source: string } | null;
   food: {
     totals: { kcal: number; proteinG: number; carbsG: number; fatG: number; fibreG: number | null; alcoholG: number | null };
     /** Set when the person typed the day's calories over the entries' sum ("Edit Day"). */
@@ -68,7 +70,8 @@ export type DayView = {
     status: string | null;
     entries: FoodEntryView[];
   };
-  sleep: { asleepH: number; bedtime: string | null; wakeTime: string | null; restingHr: number | null; hrvMs: number | null } | null;
+  sleep: { id: string; source: string; asleepH: number; bedtime: string | null; wakeTime: string | null; restingHr: number | null; hrvMs: number | null } | null;
+  waist: { id: string; cm: number } | null;
   steps: number | null;
   activeKcal: number | null;
   workouts: WorkoutView[];
@@ -95,6 +98,7 @@ export function workoutLocal(w: StoredWorkout, tz: string): { day: LocalDate; cl
 export function workoutView(w: StoredWorkout, tz: string, unit: "kg" | "lb"): WorkoutView {
   const at = workoutLocal(w, tz);
   return {
+    id: w.completedAt,
     date: at?.day ?? null,
     start: at?.clock ?? null,
     name: w.name?.trim() || "Workout",
@@ -141,11 +145,12 @@ export function dayView(d: AccountData, date: LocalDate, tz: string): DayView {
   const night = d.sleepNights.filter((n) => n.date === date).at(-1) ?? null;
   const vitals = d.vitals.find((v) => v.date === date) ?? null;
   const steps = d.steps.find((s) => s.date === date) ?? null;
+  const waist = d.waist.filter((w) => w.date === date).at(-1) ?? null;
   const flags = d.dayFlags[date];
   const workouts = d.workouts.filter((w) => workoutLocal(w, tz)?.day === date).map((w) => workoutView(w, tz, d.weightUnit));
   return {
     date,
-    weighIn: latestWeighIn ? { kg: r1(latestWeighIn.kg), time: latestWeighIn.time ?? null } : null,
+    weighIn: latestWeighIn ? { id: latestWeighIn.id, kg: r1(latestWeighIn.kg), time: latestWeighIn.time ?? null, source: latestWeighIn.source } : null,
     food: {
       totals: {
         kcal: r0(food.reduce((n, e) => n + e.kcal, 0)),
@@ -161,6 +166,8 @@ export function dayView(d: AccountData, date: LocalDate, tz: string): DayView {
     },
     sleep: night
       ? {
+          id: night.id,
+          source: night.source,
           asleepH: r1(night.asleepMin / 60),
           bedtime: night.bedtime ?? null,
           wakeTime: night.wakeTime ?? null,
@@ -168,6 +175,7 @@ export function dayView(d: AccountData, date: LocalDate, tz: string): DayView {
           hrvMs: night.hrvMs ?? vitals?.hrvMs ?? null,
         }
       : null,
+    waist: waist ? { id: waist.id, cm: r1(waist.cm) } : null,
     steps: steps ? steps.steps : null,
     activeKcal: typeof vitals?.activeKcal === "number" ? r0(vitals.activeKcal) : null,
     workouts,

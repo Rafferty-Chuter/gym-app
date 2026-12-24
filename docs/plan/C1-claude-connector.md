@@ -11,8 +11,18 @@ The connector is a remote MCP server at `/api/mcp` on the live site. Claude sign
 | `get_summary` | The app's read of today: latest and average weight, rate per week (kg first), goal, maintenance, targets, food, strength and sleep, the verdict and flags, the top Spotted findings, today's food so far and the last 7 days |
 | `get_days` | Up to 31 days in full: weigh-in, each food entry with its id, sleep, steps, active calories, workouts with sets, and Apple Health workouts |
 | `get_workouts` | Logged workouts, newest first, every set |
-| `log_food` | Adds food entries (one per food, with its macros). They reach the phone on its next sync |
-| `delete_food` | Removes one entry by id, after asking you |
+| `log_food` | Adds food entries (one per food, with its macros) |
+| `edit_food` | Changes an entry's name, amount, calories, macros, date or time |
+| `log_weight` | A weigh-in (kg or lb). One manual weigh-in a day, as on the phone: a second replaces it |
+| `log_sleep` | A night's sleep, dated the morning you woke up. One manual night a day |
+| `log_waist` | A waist reading in cm. One a day |
+| `set_day` | Marks a day's food log complete, partial or fasting, sets its real calorie total, or adds a note |
+| `log_workout` | A session, set by set, in your unit. Lifts you've logged before keep their names, so the app reads them as the same lift |
+| `delete_entry` | Removes one food entry, weigh-in, night, waist reading or workout by id, after asking you |
+
+Goals, targets and the profile are changed in the app: they go through its planning rules. Weigh-ins and nights from Apple Health can't be changed or deleted from Claude, because the next Health import would bring them back.
+
+Everything Claude writes reaches the phone on its next sync. Weigh-ins, sleep, waist and food are separate records, so they never clash with the phone. The workout log and day settings sync as one block each: if you changed one of them on the phone in the last couple of minutes and the app hadn't synced yet, the phone's copy wins and Claude's change is dropped. The phone's own data is never lost that way.
 
 The numbers come from the app's own engines, run on the server over your synced data. A test checks that the server's analysis matches the phone's for the same history. Claude is told to treat them as strong evidence but to think for itself: check them against the raw log and each other, say when they don't add up, and keep the app's numbers and its own working apart (the founder's call, 2026-12-24).
 

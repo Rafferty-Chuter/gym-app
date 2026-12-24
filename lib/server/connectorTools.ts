@@ -1,6 +1,7 @@
 /**
  * The Claude connector's tools (C1): read the app's numbers and logs, and
- * add or remove food. One MCP server per request (the route is stateless),
+ * log, fix or delete food, weigh-ins, sleep, waist, a day's settings and
+ * workouts. One MCP server per request (the route is stateless),
  * acting as the signed-in person through their own token, so every read
  * and write stays inside their rows. Tool results are JSON text.
  */
@@ -9,9 +10,27 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { isLocalDate, type LocalDate, type Now } from "@/lib/dates";
-import { accountData, readAccount, valuesFromRows } from "@/lib/connector/account";
-import { addRows, deleteRow, foodEntriesFrom, LogFoodInput } from "@/lib/connector/food";
-import { daysView, MAX_DAYS, MAX_WORKOUTS, summaryView, workoutsView } from "@/lib/connector/views";
+import { accountData, KEYS, readAccount, valuesFromRows, type AccountData } from "@/lib/connector/account";
+import { addRows, foodEntriesFrom, LogFoodInput } from "@/lib/connector/food";
+import { daysView, MAX_DAYS, MAX_WORKOUTS, summaryView, workoutsView, workoutView } from "@/lib/connector/views";
+import {
+  dayWrite,
+  DeleteEntryInput,
+  deleteWrite,
+  EditFoodInput,
+  foodEditWrite,
+  LogSleepInput,
+  LogWaistInput,
+  LogWeightInput,
+  LogWorkoutInput,
+  SetDayInput,
+  sleepWrite,
+  waistWrite,
+  weighInWrite,
+  workoutWrite,
+  type WriteCtx,
+  type WriteResult,
+} from "@/lib/connector/writes";
 import { loadRows, pushRows, userClient, type ConnectorConfig } from "@/lib/server/connector";
 
 /** The time zone days are read in when Claude does not say. OURS: the founder's, and the app has no stored zone; Claude passes the person's own when it knows it. */
@@ -32,11 +51,14 @@ Reading:
 - dataSyncedAt says when the phone last synced; anything logged on the phone since then is not included.
 - Talk peer to peer, plainly, without hype.
 
-Logging food:
-- Estimate like a careful UK dietitian: a branded product from its UK label (search for it when you can), a chain dish from the chain's own published UK figures, anything else from standard UK composition values (McCance and Widdowson) for the food exactly as described: cut, fat level, raw or cooked weight, cooking fat. Ask about anything that changes the number a lot (mince fat %, portion size, whether a dish was shared) when it isn't clear.
-- One item per distinct food, with the amount eaten in serving and grams. kcal should equal protein × 4 + carbs × 4 + fat × 9 + alcohol × 7 within a few percent.
-- Show the person what you will log, then call log_food with their local date (and time if known). Entries appear in the app's food log after its next sync.
-- delete_food removes one entry by its id (from get_days or log_food). Confirm with the person first.`;
+Logging and fixing:
+- You can log food (log_food), weigh-ins (log_weight), sleep (log_sleep), waist (log_waist) and workouts (log_workout), fix a food entry (edit_food), set a day's food status or calorie total (set_day), and delete any entry by its id (delete_entry). Goals, targets and the profile are changed in the app.
+- Save what the person tells you straight away (a weigh-in, a night's sleep, a waist reading, a session they describe, food with your estimate) and say what you saved. Ask first before anything that replaces, edits or deletes: a second weigh-in, night or waist reading on the same day replaces that day's one.
+- Food: estimate like a careful UK dietitian: a branded product from its UK label (search for it when you can), a chain dish from the chain's own published UK figures, anything else from standard UK composition values (McCance and Widdowson) for the food exactly as described: cut, fat level, raw or cooked weight, cooking fat. Ask about anything that changes the number a lot (mince fat %, portion size, whether a dish was shared) when it isn't clear. One item per distinct food, with the amount eaten in serving and grams. kcal should equal protein × 4 + carbs × 4 + fat × 9 + alcohol × 7 within a few percent.
+- set_day is what the maintenance estimate trusts: mark a day partial when the person says they didn't log everything, complete when they did, fasting when they ate nothing. A wrong status moves maintenance more than a wrong portion.
+- Workouts: use the exercise names from get_workouts for lifts they have done before, so the app reads them as the same lift. Loads are in the person's unit unless you say otherwise. Leave weight out for bodyweight sets.
+- Weigh-ins and nights from Apple Health can't be changed here; they come from the Health app.
+- Everything reaches the phone on its next sync (opening the app does it). Workouts and day settings are saved as one block: if the person changed them on the phone in the last couple of minutes and the app hasn't synced, the phone's copy wins and your change is dropped, so check after their next sync.`;
 
 function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
@@ -144,25 +166,139 @@ export function connectorServer(cfg: ConnectorConfig, token: string): McpServer 
     }
   );
 
+  /** What a saved change says about reaching the phone. */
+  const SAVED = "Saved to the account. The phone shows it after its next sync.";
+  const SAVED_WHOLE = "Saved to the account. If the person changed this on the phone in the last couple of minutes and the app hasn't synced, the phone's copy wins; check it after their next sync.";
+
+  /** Runs one writer on the account as it stands and pushes its rows; nothing is written when the writer refuses. */
+  async function write<T>(zone: string | undefined, make: (d: AccountData, values: ReadonlyMap<string, string>, ctx: WriteCtx) => WriteResult<T>, reply: (value: T, ctx: WriteCtx) => Record<string, unknown>): Promise<CallToolResult> {
+    try {
+      const { values } = await load();
+      const ctx: WriteCtx = { nowIso: new Date().toISOString(), newId: () => crypto.randomUUID(), tz: zone ?? DEFAULT_TZ };
+      const result = make(accountData(values), values, ctx);
+      if (!result.ok) return failure(result.error);
+      const written = await pushRows(db, result.rows);
+      if (written < result.rows.length) return failure("The phone saved a newer change to the same thing just now, so this wasn't saved. Read it again and retry.");
+      return json(reply(result.value, ctx));
+    } catch {
+      return failure("Couldn't save just now. Nothing was changed; try again in a moment.");
+    }
+  }
+
+  const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+  const changeHints = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
   server.registerTool(
-    "delete_food",
+    "log_weight",
     {
-      title: "Delete food",
-      description: "Remove one food entry from the log by its id (from get_days or log_food). Confirm with the person before calling.",
-      inputSchema: { id: z.string().min(1).max(200).describe("The entry's id") },
+      title: "Log a weigh-in",
+      description: "Log a weigh-in. One manual weigh-in per day: logging again for the same day replaces it (ask first). Returns the weigh-in with its id.",
+      inputSchema: LogWeightInput.shape,
+      annotations: writeHints,
+    },
+    (input) =>
+      write(undefined, (d, _v, ctx) => weighInWrite(d, input, ctx), ({ record, replaced }) => ({
+        weighIn: { id: record.id, date: record.date, kg: record.kg, time: record.time ?? null },
+        replaced,
+        note: SAVED,
+      }))
+  );
+
+  server.registerTool(
+    "log_sleep",
+    {
+      title: "Log sleep",
+      description: "Log a night's sleep, dated the morning they woke up. One manual night per date: logging again replaces it (ask first). Returns the night with its id.",
+      inputSchema: LogSleepInput.shape,
+      annotations: writeHints,
+    },
+    (input) =>
+      write(undefined, (d, _v, ctx) => sleepWrite(d, input, ctx), ({ record, replaced }) => ({
+        night: { id: record.id, date: record.date, asleepH: Math.round((record.asleepMin / 60) * 10) / 10, bedtime: record.bedtime ?? null, wakeTime: record.wakeTime ?? null },
+        replaced,
+        note: SAVED,
+      }))
+  );
+
+  server.registerTool(
+    "log_waist",
+    {
+      title: "Log waist",
+      description: "Log a waist measurement in cm. One per day: logging again replaces it (ask first). Returns it with its id.",
+      inputSchema: LogWaistInput.shape,
+      annotations: writeHints,
+    },
+    (input) =>
+      write(undefined, (d, _v, ctx) => waistWrite(d, input, ctx), ({ record, replaced }) => ({
+        waist: { id: record.id, date: record.date, cm: record.cm },
+        replaced,
+        note: SAVED,
+      }))
+  );
+
+  server.registerTool(
+    "edit_food",
+    {
+      title: "Edit food",
+      description: "Change a food entry by its id (from get_days or log_food): its name, amount, calories, macros, date or time. Give only what changes; calories and macros are fitted together. Confirm with the person first.",
+      inputSchema: EditFoodInput.shape,
+      annotations: changeHints,
+    },
+    (input) =>
+      write(undefined, (d, _v, ctx) => foodEditWrite(d, input, ctx), ({ before, record }) => {
+        const brief = (e: typeof record) => ({ date: e.date, time: e.time ?? null, label: e.label, serving: e.serving ?? null, kcal: e.kcal, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG });
+        return { id: record.id, before: brief(before), after: brief(record), note: SAVED };
+      })
+  );
+
+  server.registerTool(
+    "set_day",
+    {
+      title: "Set a day's food status",
+      description: "Mark a day's food log complete, partial (some food not logged) or fasting, set the day's real calorie total when the entries don't add up to it, or add a note. The maintenance estimate counts complete days and leaves out partial ones.",
+      inputSchema: SetDayInput.shape,
+      annotations: changeHints,
+    },
+    (input) =>
+      write(undefined, (d, _v, ctx) => dayWrite(d, input, ctx), ({ record }) => ({
+        day: {
+          date: record.date,
+          status: record.status ?? (record.partialDismissed ? "complete" : null),
+          kcalOverride: record.kcalOverride ?? null,
+          note: record.note ?? null,
+        },
+        note: SAVED_WHOLE,
+      }))
+  );
+
+  server.registerTool(
+    "log_workout",
+    {
+      title: "Log a workout",
+      description: `Log a session the person did: each exercise with its sets (load and reps, warm-ups and RIR when they say). Use the names from get_workouts for lifts they've done before. Up to 30 exercises. Returns the workout with its id.`,
+      inputSchema: { ...LogWorkoutInput.shape, tz },
+      annotations: writeHints,
+    },
+    ({ tz: zone, ...input }) =>
+      write(zone, (d, values, ctx) => workoutWrite(d, values.get(KEYS.workouts), input, ctx), ({ record, unit }, ctx) => ({
+        workout: workoutView(record, ctx.tz, unit),
+        note: SAVED_WHOLE,
+      }))
+  );
+
+  server.registerTool(
+    "delete_entry",
+    {
+      title: "Delete an entry",
+      description: "Delete one entry by its kind and id: food, weigh_in, sleep or waist (ids from get_days), or workout (id from get_workouts). Confirm with the person first. Entries from Apple Health can't be deleted here.",
+      inputSchema: { ...DeleteEntryInput.shape, tz },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async ({ id }) => {
-      try {
-        const { values } = await load();
-        const entry = accountData(values).foodEntries.find((e) => e.id === id);
-        if (!entry) return failure("No food entry has that id.");
-        await pushRows(db, [deleteRow(id, new Date().toISOString())]);
-        return json({ deleted: { id, date: entry.date, label: entry.label, kcal: Math.round(entry.kcal) } });
-      } catch {
-        return failure("Couldn't delete the entry just now. Try again in a moment.");
-      }
-    }
+    ({ tz: zone, ...input }) =>
+      write(zone, (d, values, ctx) => deleteWrite(d, values.get(KEYS.workouts), input, ctx), (removed) => ({
+        deleted: { id: input.id, ...removed },
+        note: removed.kind === "workout" ? SAVED_WHOLE : SAVED,
+      }))
   );
 
   return server;
