@@ -20,7 +20,7 @@ Your data only reaches the connector once the phone has synced it, so you need t
 
 ## Set up (founder, once, about 10 minutes)
 
-Steps 1 and 2 were done on 2026-12-24. Steps 3 to 6 are left.
+Steps 1 to 4 were done on 2026-12-24. Steps 5 and 6 are left.
 
 1. **Supabase → Authentication → OAuth Server.** Turn on the OAuth 2.1 server (beta, available on the Free plan). Set **Authorization path** to `/oauth/consent`. Turn on **Dynamic client registration**: Claude registers itself the first time it connects.
 2. **Supabase → Authentication → URL Configuration.** Check that **Site URL** is the live site, `https://gym-app-eta-nine.vercel.app` (or your domain). Supabase sends the sign-in to Site URL + `/oauth/consent`.
