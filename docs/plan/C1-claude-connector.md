@@ -11,6 +11,7 @@ The connector is a remote MCP server at `/api/mcp` on the live site. Claude sign
 | `get_summary` | The app's read of today: latest and average weight, rate per week (kg first), goal, maintenance, targets, food, strength and sleep, the verdict and flags, the top Spotted findings, today's food so far and the last 7 days |
 | `get_days` | Up to 31 days in full: weigh-in, each food entry with its id, sleep, steps, active calories, workouts with sets, and Apple Health workouts |
 | `get_workouts` | Logged workouts, newest first, every set |
+| `get_history` | The Progress timeline over 1M, 3M, 6M or everything: weekly columns (average weight, calories against maintenance and target, protein, hard sets, the main lifts' best estimated 1RM, sleep, HRV, resting heart rate), a summary, and one row per day |
 | `log_food` | Adds food entries (one per food, with its macros) |
 | `edit_food` | Changes an entry's name, amount, calories, macros, date or time |
 | `log_weight` | A weigh-in (kg or lb). One manual weigh-in a day, as on the phone: a second replaces it |
@@ -42,6 +43,23 @@ Steps 1 to 4 were done on 2026-12-24. Steps 5 and 6 are left.
 The consent page names the app asking and the site it returns you to (claude.ai for Claude). With dynamic registration on, anyone can register an app, so only press Allow on a page you reached from Claude yourself.
 
 To disconnect, remove the connector in Claude's settings. To cut every connection off at once, turn the OAuth server off in Supabase.
+
+## Laptop dashboard
+
+`artifacts/liftworks-dashboard/index.html` is a Claude artifact (a page on claude.ai, private to you) that reads the connector live and lays your numbers out wide:
+
+- the verdict, the key figures and the weight chart (weigh-ins, the average, the goal line)
+- what the app spotted
+- today's food against target, and the last 7 days
+- calories against maintenance and target, and protein
+- training: hard sets a week, each main lift's best estimated 1RM, recent sessions
+- sleep, plus HRV and resting heart rate when the watch sends them
+
+A side panel asks Claude about what's on the page, with the same numbers and the connector's instructions to think for itself. That runs on your Claude plan.
+
+It calls `get_summary`, `get_history` and `get_workouts` with your own connector sign-in, through the artifact's `mcp` capability, and `sample` for the questions. In the Claude desktop app it can be installed as a Mac app ("Install as app"). It holds no data itself: every number comes from the connector when you open it, and a cached read shows first.
+
+To change it, edit the HTML and republish the same artifact. For a local look with made-up data, build `preview.html` beside it from `exampleScenario` and open it in the browser pane. The preview file is gitignored.
 
 ## Notes
 

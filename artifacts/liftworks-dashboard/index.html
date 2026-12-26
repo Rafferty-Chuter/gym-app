@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liftworks dashboard</title>
+<meta name="claude:search" content="A personal training dashboard that reads a Liftworks account through its Claude connector: latest weigh-in and the smoothed average against a goal, calories against maintenance and target, protein, weekly training volume and main lifts as estimated 1RM, sleep, and what the app spotted. A box on the side asks Claude about the numbers. Soft green and misty blue cards, light or dark, like a health app's summary screen made wide.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--top:light-dark(#d9e6ec,#1c2b32);--bg:light-dark(#edf2f0,#10191b);--surface:light-dark(#fafcfb,#172225);--raised:light-dark(#e8eeeb,#213033);--pressed:light-dark(#dbe4e0,#2b3d40);
+--border:light-dark(#dce4e0,#26373a);--border2:light-dark(#c2cfca,#37494c);
+--ink:light-dark(#17272a,#e6efeb);--ink2:light-dark(#4a5d5f,#a1b3af);--ink3:light-dark(#677a7a,#72878a);
+--primary:light-dark(#2f6b55,#a8d8bc);--on-primary:light-dark(#f4faf6,#0f201a);--green-dim:light-dark(#d3e8dc,#24423a);
+--sky:light-dark(#7ea8c6,#9dbfd8);--sky-dim:light-dark(#d4e2ec,#2a4254);
+--good:light-dark(#2b875c,#74d3a2);--watch:light-dark(#b0731a,#e6b765);--attn:light-dark(#c2475b,#ef8f99);
+--trend:light-dark(#34936a,#a9e0c1);--raw:light-dark(#9aaaa7,#5a7074);--training:light-dark(#d4741f,#f0a65e);--lift:light-dark(#a07a12,#e7c86e);
+--hrv:light-dark(#7a52c4,#c4a7f5);--sleep:light-dark(#3a8fbd,#86c4e4);--heart:light-dark(#c24f8f,#ee8cc0);--band:light-dark(#e2eae7,#1c2a2d);
+--kcal:light-dark(#5a84d4,#8fb0f0);--protein:light-dark(#cf5f5a,#ee8d86);--fat:light-dark(#c4952b,#e8c477);--carb:light-dark(#4b9f76,#84d1a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg) linear-gradient(180deg,var(--top) 0,var(--bg) 460px) no-repeat;color:var(--ink);font:15px/1.5 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;font-feature-settings:"tnum"}
+button,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1280px;margin:0 auto;padding:18px max(16px,3vw) 56px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
+.brand svg{flex:none}
+.sync{color:var(--ink2);font-size:14px}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.seg{display:inline-flex;background:var(--raised);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;min-height:38px;min-width:46px;padding:0 12px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:500;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.btn{border:1px solid var(--border2);background:var(--surface);min-height:44px;padding:0 16px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:500}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn:disabled{opacity:.55;cursor:default}
+button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.notice{background:color-mix(in srgb,var(--watch) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--watch) 40%,var(--border));border-radius:12px;padding:14px 16px;margin-bottom:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.layout{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.main,.rail{display:grid;gap:18px;align-content:start}
+@media(min-width:1100px){.layout{grid-template-columns:minmax(0,1fr) 380px}.ask{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:clamp(16px,2vw,24px)}
+.card h2{font-size:20px;font-weight:600;line-height:1.25}
+.card .lead{color:var(--ink2);margin-top:4px;font-size:15px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:12px}
+.meta{color:var(--ink3);font-size:13px}
+.hero h1{font-size:clamp(28px,3vw,34px);line-height:1.1;font-weight:600;letter-spacing:-.02em;max-width:30ch}
+.hero .detail{color:var(--ink2);margin-top:10px;max-width:70ch;font-size:15px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--green-dim);color:var(--ink);margin-bottom:12px}
+.pill.watch{background:color-mix(in srgb,var(--watch) 18%,transparent)}
+.pill.attn{background:color-mix(in srgb,var(--attn) 18%,transparent)}
+.hero,#today{container-type:inline-size}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;margin:22px 0 8px;background:var(--border);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.fig{background:var(--surface);padding:12px 14px}
+.fig .l{font-size:13px;color:var(--ink3)}
+.fig .v{font-size:26px;font-weight:600;line-height:1.2;margin-top:2px;white-space:nowrap}
+.fig .v small{font-size:15px;font-weight:500;color:var(--ink2)}
+.fig .s{font-size:13px;color:var(--ink2);margin-top:2px}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.chart .empty{display:grid;place-items:center;height:100%;color:var(--ink3);font-size:14px;text-align:center;padding:12px}
+.tip{position:absolute;top:8px;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.4;white-space:nowrap;z-index:2;box-shadow:0 4px 14px rgb(0 0 0/.18)}
+.tip .tt{font-weight:600}
+.ax{fill:var(--ink3);font-size:12px}
+.grid line{stroke:var(--border);stroke-width:1}
+.lbl{font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.guide{stroke:var(--ink3);stroke-width:1;opacity:0}
+.two{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.big{font-size:34px;font-weight:600;line-height:1.1}
+.big small{font-size:16px;color:var(--ink2);font-weight:500}
+.bar{height:10px;border-radius:999px;background:var(--raised);overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;border-radius:999px}
+.macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.macros .bar{height:6px;margin:6px 0 2px}
+.macros b{font-weight:600}
+.macros span{font-size:13px;color:var(--ink2)}
+.entries{list-style:none;padding:0;margin:16px 0 0;border-top:1px solid var(--border)}
+.entries li{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:15px}
+.entries .t{color:var(--ink3);font-size:13px;padding-top:2px}
+.entries .k{text-align:right;white-space:nowrap}
+.entries .k span{display:block;font-size:12px;color:var(--ink3)}
+.entries .n span{display:block;font-size:13px;color:var(--ink3)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:500;font-size:13px;color:var(--ink3);padding:6px 8px;border-bottom:1px solid var(--border)}
+td{padding:9px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+td.num,th.num{text-align:right}
+td .so{color:var(--ink3);font-size:12px}
+.lifts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.lift{background:var(--bg);border-radius:12px;padding:12px 12px 6px}
+.lift h3{font-size:15px;font-weight:600}
+.lift p{font-size:13px;color:var(--ink2)}
+.sub{font-size:14px;font-weight:600;margin:18px 0 6px}
+.wk{border-top:1px solid var(--border)}
+.wk details{border-bottom:1px solid var(--border)}
+.wk summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:10px 0;min-height:44px;align-items:center}
+.wk summary::-webkit-details-marker{display:none}
+.wk summary b{font-weight:600}
+.wk summary span{color:var(--ink3);font-size:13px}
+.wk ul{margin:0 0 12px;padding:0;list-style:none;font-size:14px}
+.wk li{padding:3px 0}
+.wk li b{font-weight:500}
+.wk li span{color:var(--ink2)}
+.facts{list-style:none;padding:0;margin:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.facts li{padding:12px 14px;border-radius:12px;background:var(--bg)}
+.facts b{display:block;font-weight:600;font-size:15px}
+.facts span{display:block;color:var(--ink2);font-size:14px;margin-top:2px}
+.facts em{display:block;font-style:normal;color:var(--ink3);font-size:12px;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button{border:1px solid var(--border2);background:var(--bg);border-radius:999px;min-height:36px;padding:4px 12px;font-size:14px;cursor:pointer;text-align:left}
+.ask textarea{width:100%;min-height:76px;resize:vertical;border:1px solid var(--border2);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:16px;line-height:1.45}
+.askrow{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.thread{display:grid;gap:12px;margin-top:14px}
+.q{justify-self:end;background:var(--green-dim);border-radius:12px 12px 4px 12px;padding:8px 12px;max-width:92%;font-size:15px}
+.a{font-size:15px;line-height:1.55}
+.a p+p,.a ul+p,.a p+ul{margin-top:8px}
+.a ul{margin:6px 0;padding-left:20px}
+.a .err{color:var(--attn)}
+.foot{color:var(--ink3);font-size:13px;margin-top:22px;text-align:center}
+.muted{color:var(--ink3)}
+.loading{color:var(--ink3);font-size:14px}
+[hidden]{display:none!important}
+@container (min-width:520px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (min-width:860px){.figs{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container (min-width:640px){.tday{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:28px;align-items:start}.tday .entries{margin-top:0}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--border)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink3)}.stack td:empty{display:none}.fig .v{font-size:22px}}
+@media(prefers-reduced-motion:no-preference){.seg button,.btn{transition:background .15s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="brand">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="8" fill="var(--green-dim)"/><path d="M5 9c4 1 6 5 8.5 5S17 16.5 20 18" fill="none" stroke="var(--primary)" stroke-width="2.6" stroke-linecap="round"/><circle cx="20" cy="18" r="2.4" fill="var(--ink)"/></svg>
+        Liftworks
+      </div>
+      <div class="sync" id="sync">Reading your Liftworks account…</div>
+    </div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Range" id="range">
+        <button type="button" data-r="1M" aria-pressed="false">1M</button>
+        <button type="button" data-r="3M" aria-pressed="false">3M</button>
+        <button type="button" data-r="6M" aria-pressed="false">6M</button>
+        <button type="button" data-r="All" aria-pressed="false">All</button>
+      </div>
+      <button type="button" class="btn" id="refresh">Refresh</button>
+      <button type="button" class="btn primary" id="install" hidden>Install as app</button>
+    </div>
+  </header>
+
+  <div class="notice" id="notice" role="status" hidden><span id="noticeText"></span><button type="button" class="btn primary" id="allow" hidden>Allow Liftworks</button></div>
+
+  <div class="layout">
+    <div class="main">
+      <section class="card hero" id="hero">
+        <div class="pill" id="pill" hidden></div>
+        <h1 id="title">Your numbers</h1>
+        <p class="detail" id="detail">Weight, food, training and sleep from your Liftworks account, read live through its Claude connector.</p>
+        <div class="figs" id="figs" hidden></div>
+        <div class="chart" id="wchart" data-h="320"></div>
+      </section>
+
+      <section class="card" id="spotted">
+        <div class="head"><h2>What the app spotted</h2><span class="meta">strongest first</span></div>
+        <div id="spottedBody"><p class="loading">Loading…</p></div>
+      </section>
+
+      <section class="card" id="today">
+        <div class="head"><h2>Today</h2><span class="meta" id="todayDate"></span></div>
+        <div id="todayBody"><p class="loading">Loading…</p></div>
+      </section>
+
+      <section class="card" id="week">
+        <div class="head"><h2>Last 7 days</h2><span class="meta">newest first</span></div>
+        <div id="weekBody"><p class="loading">Loading…</p></div>
+      </section>
+
+      <section class="card" id="energy">
+        <div class="head"><div><h2>Calories against maintenance</h2><p class="lead" id="energyLead"></p></div><span class="meta" id="energyMeta"></span></div>
+        <div class="chart" id="echart" data-h="240"></div>
+        <h3 class="sub">Protein</h3>
+        <p class="lead" id="proteinLead"></p>
+        <div class="chart" id="pchart" data-h="150"></div>
+      </section>
+
+      <section class="card" id="training">
+        <div class="head"><div><h2>Training</h2><p class="lead" id="trainLead"></p></div><span class="meta">hard sets a week</span></div>
+        <div class="chart" id="tchart" data-h="170"></div>
+        <div class="lifts" id="lifts"></div>
+        <h3 class="sub">Recent sessions</h3>
+        <div class="wk" id="workouts"><p class="loading">Loading…</p></div>
+      </section>
+
+      <section class="card" id="sleep">
+        <div class="head"><div><h2>Sleep</h2><p class="lead" id="sleepLead"></p></div><span class="meta" id="sleepMeta"></span></div>
+        <div class="chart" id="schart" data-h="190"></div>
+        <div class="two" id="watch" hidden>
+          <div><h3 class="sub">HRV</h3><div class="chart" id="hchart" data-h="110"></div></div>
+          <div><h3 class="sub">Resting heart rate</h3><div class="chart" id="rchart" data-h="110"></div></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="rail">
+      <section class="card ask" id="ask">
+        <div class="head"><h2>Ask Claude</h2></div>
+        <p class="lead">About anything on this page. Claude gets the same numbers you see and checks them against your log. Runs on your Claude plan.</p>
+        <div class="chips" id="chips">
+          <button type="button">How is my cut going?</button>
+          <button type="button">Check the maintenance estimate against my food log</button>
+          <button type="button">Which lifts are moving, and what lines up with it?</button>
+          <button type="button">Does my sleep line up with my training?</button>
+        </div>
+        <form id="askForm">
+          <label for="q" class="meta">Your question</label>
+          <textarea id="q" name="q" placeholder="Ask about your weight, food, lifts or sleep"></textarea>
+          <div class="askrow"><button type="button" class="btn" id="clear" hidden>Clear</button><button type="submit" class="btn primary" id="go">Ask</button></div>
+        </form>
+        <div class="thread" id="thread" aria-live="polite"></div>
+        <p class="meta" id="askOff" hidden>Asking Claude works when this page is open in Claude.</p>
+      </section>
+
+    </aside>
+  </div>
+
+  <p class="foot">Numbers come from the Liftworks engine through its connector. Claude's answers are its own read of them.</p>
+</div>
+
+<script>
+{
+// ── Basics ──
+const SERVER = "Liftworks";
+const TOOLS = { summary: "get_summary", history: "get_history", workouts: "get_workouts" };
+const AUTHZ = new Set(["needs_reauth", "server_not_connected", "blocked_by_policy", "approval_required", "not_in_manifest", "selection_required", "server_not_found", "held_export", "not_granted", "capability_disabled", "capability_removed"]);
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ok = (v) => typeof v === "number" && Number.isFinite(v);
+const nf0 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const MINUS = "\u2212";
+const n0 = (v) => (ok(v) ? nf0.format(v) : "–");
+const n1 = (v) => (ok(v) ? nf1.format(v) : "–");
+const sgn = (v, f = n1) => (ok(v) ? (v > 0 ? "+" : v < 0 ? MINUS : "±") + f(Math.abs(v)) : "–");
+const kg = (v) => (ok(v) ? n1(v) + " kg" : "–");
+const hrs = (h) => (ok(h) ? Math.floor(h) + " h " + String(Math.round((h % 1) * 60)).padStart(2, "0") : "–");
+const pad = (n) => String(n).padStart(2, "0");
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const asDate = (s) => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const dShort = (s) => asDate(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const dDay = (s) => asDate(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const ago = (ms) => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + " h ago";
+  const d = Math.round(h / 24);
+  return d + (d === 1 ? " day ago" : " days ago");
+};
+const use = (name) => (window.claude && window.claude.use ? window.claude.use(name).catch(() => null) : Promise.resolve(null));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+const st = {
+  today: localToday(),
+  tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/London",
+  range: ["1M", "3M", "6M", "All"].includes(store.get("lw.range")) ? store.get("lw.range") : null,
+  data: {},
+  at: {},
+  err: {},
+  mcp: null,
+  gate: "loading",
+};
+
+// ── Reading the connector ──
+function inputFor(key) {
+  if (key === "summary") return { today: st.today, tz: st.tz };
+  if (key === "history") return st.range ? { today: st.today, range: st.range, tz: st.tz } : { today: st.today, tz: st.tz };
+  return { limit: 8, tz: st.tz };
+}
+
+function payloadOf(result) {
+  if (result && result.payload && typeof result.payload === "object") return result.payload;
+  const text = result?.content?.find?.((b) => b.type === "text")?.text;
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+const unsub = {};
+const retried = {};
+function watch(key) {
+  if (!st.mcp) return;
+  if (unsub[key]) unsub[key]();
+  unsub[key] = st.mcp.watchTool(SERVER, TOOLS[key], inputFor(key), (ev) => onEvent(key, ev), {
+    cache: { staleTime: 120000, gcTime: 604800000 },
+    refetchInterval: 600000,
+  });
+}
+
+function onEvent(key, ev) {
+  if (ev.type === "data") {
+    const p = payloadOf(ev.result);
+    if (p) {
+      st.data[key] = p;
+      st.at[key] = ev.result.cache?.storedAt ?? Date.now();
+      st.err[key] = null;
+      retried[key] = false;
+    }
+    render();
+    return;
+  }
+  const e = ev.error || { code: "upstream_error", message: "" };
+  if (AUTHZ.has(e.code)) delete st.data[key];
+  st.err[key] = e;
+  if (e.retryable && !retried[key]) {
+    retried[key] = true;
+    setTimeout(() => watch(key), Math.max(e.retryAfterMs || 0, 2000 + Math.random() * 3000));
+  }
+  render();
+}
+
+function watchAll() { for (const k of Object.keys(TOOLS)) watch(k); }
+
+async function allow() {
+  const btn = $("allow");
+  btn.disabled = true;
+  for (const key of Object.keys(TOOLS)) {
+    if (st.err[key]?.code !== "approval_required") continue;
+    try {
+      const r = await st.mcp.callTool(SERVER, TOOLS[key], inputFor(key));
+      const p = payloadOf(r);
+      if (p) { st.data[key] = p; st.at[key] = Date.now(); st.err[key] = null; }
+    } catch (e) { st.err[key] = e; }
+  }
+  btn.disabled = false;
+  watchAll();
+  render();
+}
+
+const NOTICES = {
+  approval_required: "Liftworks needs your OK before this page can read it.",
+  needs_reauth: "Liftworks needs signing in again. Reconnect it in claude.ai under Settings, Connectors.",
+  server_not_connected: "Liftworks isn't connected. Check claude.ai under Settings, Connectors.",
+  selection_required: "You have more than one connector called Liftworks. Choose one when Claude asks.",
+  not_in_manifest: "Liftworks is turned off for this page. Turn it back on in this page's connector settings.",
+  blocked_by_policy: "Liftworks can't be used from this page right now.",
+  server_not_found: "The Liftworks connector couldn't be found. Check claude.ai under Settings, Connectors.",
+};
+
+// ── Charts ──
+const charts = new Map();
+const ro = new ResizeObserver((entries) => { for (const e of entries) charts.get(e.target.id)?.(e.target); });
+function setChart(id, draw) {
+  const host = $(id);
+  if (!host) return;
+  if (!charts.has(id)) ro.observe(host);
+  charts.set(id, draw);
+  draw(host);
+}
+function emptyChart(host, text) {
+  host.style.height = (+host.dataset.h || 200) + "px";
+  host.innerHTML = `<div class="empty">${esc(text)}</div>`;
+}
+
+function niceTicks(lo, hi, count) {
+  let best = null;
+  for (const c of [count, count + 1, count + 2]) {
+    const raw = (hi - lo || 1) / c;
+    const p = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= raw) || raw;
+    const a = Math.floor(lo / step) * step;
+    const b = Math.ceil(hi / step) * step;
+    if (!best || b - a < best.hi - best.lo - 1e-9) best = { lo: a, hi: b, step };
+  }
+  const out = [];
+  for (let v = best.lo; v <= best.hi + best.step / 1000; v += best.step) out.push(+v.toFixed(6));
+  return { lo: best.lo, hi: best.hi, out };
+}
+
+function frame(host, n, lo, hi, { band = false, left = 46, right = 12, count = 4 } = {}) {
+  const W = Math.max(240, host.clientWidth || 600);
+  const H = +host.dataset.h || 200;
+  const T = 12, B = 24;
+  const iw = W - left - right, ih = H - T - B;
+  const t = niceTicks(lo, hi, count);
+  const x = band ? (i) => left + ((i + 0.5) * iw) / n : (i) => left + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
+  const y = (v) => T + ih - ((v - t.lo) / (t.hi - t.lo || 1)) * ih;
+  return { W, H, T, B, L: left, R: right, iw, ih, x, y, t, n, band };
+}
+
+function axes(f, labelAt, yFmt) {
+  let s = `<g class="grid">`;
+  for (const v of f.t.out) s += `<line x1="${f.L}" x2="${f.W - f.R}" y1="${f.y(v)}" y2="${f.y(v)}"/>`;
+  s += `</g>`;
+  for (const v of f.t.out) s += `<text class="ax" x="${f.L - 8}" y="${f.y(v) + 4}" text-anchor="end">${esc(yFmt(v))}</text>`;
+  const room = Math.max(2, Math.floor(f.iw / 84));
+  const every = Math.max(1, Math.ceil(f.n / room));
+  for (let i = f.n - 1; i >= 0; i -= every) {
+    const lab = labelAt(i);
+    if (!lab) continue;
+    const xx = f.x(i);
+    if (xx < f.L + 18) continue;
+    s += `<text class="ax" x="${xx}" y="${f.H - 6}" text-anchor="middle">${esc(lab)}</text>`;
+  }
+  return s;
+}
+
+function path(f, vals) {
+  let d = "", on = false;
+  vals.forEach((v, i) => {
+    if (!ok(v)) { on = false; return; }
+    d += `${on ? "L" : "M"}${f.x(i).toFixed(1)},${f.y(v).toFixed(1)}`;
+    on = true;
+  });
+  return d;
+}
+
+function lastIdx(vals) { for (let i = vals.length - 1; i >= 0; i--) if (ok(vals[i])) return i; return -1; }
+
+/** End labels for lines, nudged apart so they don't sit on each other. */
+function endLabels(f, items) {
+  const placed = [];
+  let s = "";
+  for (const it of items) {
+    const i = lastIdx(it.vals);
+    if (i < 0) continue;
+    let yy = f.y(it.vals[i]) - 7;
+    for (const p of placed) if (Math.abs(p - yy) < 15) yy = p + (yy <= p ? -15 : 15);
+    yy = Math.max(f.T + 10, Math.min(f.T + f.ih - 2, yy));
+    placed.push(yy);
+    s += `<text class="lbl" x="${f.W - f.R}" y="${yy}" text-anchor="end" fill="${it.color}">${esc(it.text)}</text>`;
+  }
+  return s;
+}
+
+function mount(host, f, inner, tipLines) {
+  host.style.height = f.H + "px";
+  host.innerHTML = `<svg viewBox="0 0 ${f.W} ${f.H}" width="${f.W}" height="${f.H}" role="img">${inner}<line class="guide" y1="${f.T}" y2="${f.T + f.ih}"/></svg><div class="tip" hidden></div>`;
+  const svg = host.querySelector("svg");
+  const tip = host.querySelector(".tip");
+  const guide = svg.querySelector(".guide");
+  const hide = () => { tip.hidden = true; guide.style.opacity = 0; };
+  svg.addEventListener("pointermove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * f.W;
+    const i = f.band ? Math.floor(((px - f.L) / f.iw) * f.n) : Math.round(((px - f.L) / f.iw) * (f.n - 1));
+    if (i < 0 || i >= f.n) return hide();
+    const lines = tipLines(i);
+    if (!lines) return hide();
+    tip.replaceChildren(...lines.map((t, j) => { const d = document.createElement("div"); d.textContent = t; if (j === 0) d.className = "tt"; return d; }));
+    tip.hidden = false;
+    const gx = f.x(i);
+    guide.setAttribute("x1", gx);
+    guide.setAttribute("x2", gx);
+    guide.style.opacity = 1;
+    const scale = r.width / f.W;
+    const tw = tip.offsetWidth;
+    let left = gx * scale + 14;
+    if (left + tw > r.width) left = gx * scale - tw - 14;
+    tip.style.left = Math.max(0, left) + "px";
+  });
+  svg.addEventListener("pointerleave", hide);
+}
+
+/** Bars from zero with optional lines over them, one column per item. */
+function barChart(host, { n, bar, color, lines = [], labelAt, tip, yFmt = n0, minHi = 1 }) {
+  const vals = [];
+  for (let i = 0; i < n; i++) { const b = bar(i); if (b && ok(b.v)) vals.push(b.v); for (const l of lines) { const v = l.v(i); if (ok(v)) vals.push(v); } }
+  if (!vals.length) return emptyChart(host, "Nothing logged in this range yet.");
+  const f = frame(host, n, 0, Math.max(minHi, ...vals) * 1.06, { band: true });
+  const bw = Math.max(1.5, Math.min(28, (f.iw / n) * 0.68));
+  let s = axes(f, labelAt, yFmt);
+  for (let i = 0; i < n; i++) {
+    const b = bar(i);
+    if (!b || !ok(b.v) || b.v <= 0) continue;
+    const top = f.y(b.v), base = f.y(0);
+    s += `<rect x="${(f.x(i) - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, base - top).toFixed(1)}" rx="${Math.min(4, bw / 3).toFixed(1)}" fill="${color}" fill-opacity="${b.faint ? 0.32 : 0.9}"/>`;
+  }
+  const ends = [];
+  for (const l of lines) {
+    const lv = Array.from({ length: n }, (_, i) => l.v(i));
+    s += `<path d="${path(f, lv)}" fill="none" stroke="${l.color}" stroke-width="${l.width || 2}" stroke-linejoin="round" stroke-linecap="round"${l.dash ? ` stroke-dasharray="5 4"` : ""}/>`;
+    if (l.label) { const i = lastIdx(lv); if (i >= 0) ends.push({ vals: lv, color: l.color, text: l.label(lv[i]) }); }
+  }
+  s += endLabels(f, ends);
+  mount(host, f, s, tip);
+}
+
+/** Lines over a time axis, with dots for the raw values. */
+function lineChart(host, { n, lines, dots, labelAt, tip, yFmt = n1, pad = 0, extra = [], count = 4 }) {
+  const vals = [];
+  for (const l of lines) for (let i = 0; i < n; i++) { const v = l.v(i); if (ok(v)) vals.push(v); }
+  if (dots) for (let i = 0; i < n; i++) { const v = dots.v(i); if (ok(v)) vals.push(v); }
+  for (const v of extra) if (ok(v)) vals.push(v);
+  if (!vals.length) return emptyChart(host, "Nothing logged in this range yet.");
+  let lo = Math.min(...vals) - pad, hi = Math.max(...vals) + pad;
+  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  const f = frame(host, n, lo, hi, { count });
+  let s = axes(f, labelAt, yFmt);
+  return { f, s, vals };
+}
+
+// ── Sections ──
+function setText(id, text) { const el = $(id); if (el) el.textContent = text ?? ""; }
+const daily = () => { const r = st.data.history?.range; return r === "1M" || r === "3M"; };
+const STATE_WORD = { calibrating: "Early read", settling: "Settling", stable: "Stable", holding: "Holding" };
+
+function renderTop() {
+  const s = st.data.summary;
+  let line;
+  if (st.gate === "none") line = "Open this page in Claude, with the Liftworks connector added, to see your numbers.";
+  else if (!s) line = st.err.summary && !AUTHZ.has(st.err.summary.code) ? "Couldn't read Liftworks just now." : "Reading your Liftworks account…";
+  else {
+    const synced = s.dataSyncedAt ? "Phone synced " + ago(Date.parse(s.dataSyncedAt)) : "Your phone hasn't synced yet";
+    line = synced + (st.at.summary ? " · read " + ago(st.at.summary) : "");
+    if (st.err.summary && !AUTHZ.has(st.err.summary.code)) line += " · couldn't refresh just now";
+  }
+  setText("sync", line);
+  const shown = st.data.history?.range || st.range;
+  for (const b of $("range").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.r === shown));
+}
+
+function renderNotice() {
+  const codes = Object.values(st.err).filter(Boolean).map((e) => e.code);
+  const order = ["approval_required", "needs_reauth", "server_not_connected", "selection_required", "not_in_manifest", "blocked_by_policy", "server_not_found"];
+  const code = order.find((c) => codes.includes(c));
+  const held = Object.values(st.err).find((e) => e && e.code === "held_export" && e.message);
+  const text = code ? NOTICES[code] : held ? held.message : "";
+  $("notice").hidden = !text;
+  setText("noticeText", text);
+  $("allow").hidden = code !== "approval_required";
+}
+
+function renderHero() {
+  const s = st.data.summary;
+  if (!s) {
+    $("figs").hidden = true;
+    $("pill").hidden = true;
+    if (st.gate === "none") setText("detail", "This dashboard reads your Liftworks account through the Liftworks connector in Claude. Open it on claude.ai or in the Claude app with the connector added.");
+    return;
+  }
+  setText("title", s.verdict?.title || "Your numbers");
+  setText("detail", s.verdict?.detail || "");
+  const pill = $("pill");
+  const early = s.verdict?.confidence === "low";
+  const label = [s.status, early ? "Early read" : null].filter(Boolean).join(" · ");
+  pill.hidden = !label;
+  pill.textContent = label;
+  pill.className = "pill";
+  const w = s.weight || {};
+  const g = s.goal;
+  const m = s.maintenance || {};
+  const t = s.targets;
+  const h = st.data.history;
+  const rateSub = ok(w.ratePerWeekPct)
+    ? `${sgn(w.ratePerWeekPct)}% a week${g && ok(g.plannedRatePerWeekKg) ? " · plan " + sgn(g.plannedRatePerWeekKg) + " kg" : ""}`
+    : ok(w.weighInsNeededForFirstRate) && w.weighInsNeededForFirstRate > 0 ? `${w.weighInsNeededForFirstRate} more weigh-ins for a first read` : "Not enough weigh-ins yet";
+  const figs = [
+    { l: "Latest weigh-in", v: ok(w.latestKg) ? n1(w.latestKg) : "–", u: "kg", s: w.latestDate ? dDay(w.latestDate) : "No weigh-ins yet" },
+    { l: "Average", v: ok(w.averageKg) ? n1(w.averageKg) : "–", u: "kg", s: h && ok(h.summary?.averageChangeKg) ? `${sgn(h.summary.averageChangeKg)} kg over ${h.range === "All" ? "everything" : h.range}` : "smoothed through weigh-ins" },
+    { l: "Per week", v: ok(w.ratePerWeekKg) ? sgn(w.ratePerWeekKg) : "–", u: ok(w.ratePerWeekKg) ? "kg" : "", s: rateSub },
+    g && !g.completed
+      ? { l: "To go", v: ok(g.kgToGo) ? n1(Math.abs(g.kgToGo)) : "–", u: "kg", s: `to ${kg(g.targetKg)}` }
+      : { l: "Goal", v: g?.completed ? "Done" : "None", u: "", s: g?.completed ? `${kg(g.targetKg)} reached` : "Set one in the app" },
+    { l: "Maintenance", v: ok(m.kcal) ? n0(m.kcal) : "–", u: "kcal", s: ok(m.kcal) ? `${STATE_WORD[m.state] || m.state || ""}${ok(m.plusMinusKcal) ? " · ±" + n0(m.plusMinusKcal) : ""}` : "Not enough data yet" },
+    { l: "Target", v: t && ok(t.kcal) ? n0(t.kcal) : "–", u: "kcal", s: t && ok(t.proteinG) ? `${n0(t.proteinG)} g protein` : "Set in the app" },
+  ];
+  $("figs").innerHTML = figs.map((x) => `<div class="fig"><div class="l">${esc(x.l)}</div><div class="v">${esc(x.v)}${x.u ? ` <small>${esc(x.u)}</small>` : ""}</div><div class="s">${esc(x.s)}</div></div>`).join("");
+  $("figs").hidden = false;
+}
+
+function drawWeight(host) {
+  const h = st.data.history;
+  if (!h) return emptyChart(host, st.err.history ? "Couldn't load the weight history: " + (st.err.history.message || "try Refresh.") : "Loading the weight history…");
+  const days = h.days || [];
+  const n = days.length;
+  const goal = h.goal && ok(h.goal.targetKg) ? h.goal.targetKg : null;
+  const avg = days.map((d) => d.averageKg);
+  const raw = days.map((d) => d.weightKg);
+  const data = [...avg, ...raw].filter(ok);
+  if (!data.length) return emptyChart(host, "No weigh-ins in this range yet.");
+  const lo = Math.min(...data), hi = Math.max(...data);
+  const showGoal = goal != null && goal >= lo - 4 && goal <= hi + 4;
+  const c = lineChart(host, { n, lines: [{ v: (i) => avg[i] }], dots: { v: (i) => raw[i] }, labelAt: (i) => dShort(days[i].date), yFmt: (v) => n1(v), pad: 0.3, extra: showGoal ? [goal] : [] });
+  if (!c) return;
+  const { f } = c;
+  let s = c.s;
+  const ap = path(f, avg);
+  const li = lastIdx(avg);
+  let fi = -1;
+  for (let i = 0; i < n; i++) if (ok(avg[i])) { fi = i; break; }
+  if (ap && fi >= 0) {
+    s += `<defs><linearGradient id="wfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--trend);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--trend);stop-opacity:0"/></linearGradient></defs>`;
+    s += `<path d="${ap}L${f.x(li).toFixed(1)},${f.T + f.ih}L${f.x(fi).toFixed(1)},${f.T + f.ih}Z" fill="url(#wfill)"/>`;
+  }
+  if (showGoal) {
+    s += `<line x1="${f.L}" x2="${f.W - f.R}" y1="${f.y(goal)}" y2="${f.y(goal)}" stroke="var(--primary)" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+    s += `<text class="lbl" x="${f.L + 6}" y="${f.y(goal) - 6}" fill="var(--primary)">Goal ${esc(kg(goal))}</text>`;
+  }
+  const r = n > 120 ? 2 : 3;
+  raw.forEach((v, i) => { if (ok(v)) s += `<circle cx="${f.x(i).toFixed(1)}" cy="${f.y(v).toFixed(1)}" r="${r}" fill="var(--raw)"/>`; });
+  s += `<path d="${ap}" fill="none" stroke="var(--trend)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (li >= 0) {
+    s += `<circle cx="${f.x(li)}" cy="${f.y(avg[li])}" r="5" fill="var(--trend)" stroke="var(--surface)" stroke-width="2"/>`;
+    s += `<text class="lbl" x="${f.x(li) - 8}" y="${f.y(avg[li]) - 12}" text-anchor="end" fill="var(--trend)">Average ${esc(kg(avg[li]))}</text>`;
+  }
+  mount(host, f, s, (i) => {
+    const d = days[i];
+    if (!ok(d.weightKg) && !ok(d.averageKg)) return [dDay(d.date), "No weigh-in"];
+    return [dDay(d.date), ok(d.weightKg) ? "Weigh-in " + kg(d.weightKg) : "No weigh-in", ok(d.averageKg) ? "Average " + kg(d.averageKg) : null].filter(Boolean);
+  });
+}
+
+function renderToday() {
+  const s = st.data.summary;
+  if (!s) { if (st.gate === "none") $("todayBody").innerHTML = `<p class="muted">Not connected.</p>`; return; }
+  setText("todayDate", dDay(s.today?.date || st.today));
+  const e = s.today?.eaten || {};
+  const t = s.targets;
+  const left = s.today?.left;
+  const pct = t && ok(t.kcal) && t.kcal > 0 ? Math.min(100, (e.kcal / t.kcal) * 100) : 0;
+  const over = left && ok(left.kcal) && left.kcal < 0;
+  const macro = (name, got, want, color) => {
+    const p = ok(want) && want > 0 ? Math.min(100, (got / want) * 100) : 0;
+    return `<div><b>${esc(name)}</b><div class="bar"><i style="width:${p.toFixed(1)}%;background:${color}"></i></div><span>${esc(n0(got))}${ok(want) ? " / " + esc(n0(want)) : ""} g</span></div>`;
+  };
+  const entries = s.today?.entries || [];
+  $("todayBody").innerHTML =
+    `<div class="tday"><div><div class="big">${esc(n0(e.kcal || 0))} <small>${t && ok(t.kcal) ? "of " + esc(n0(t.kcal)) + " kcal" : "kcal"}</small></div>` +
+    `<div class="bar"><i style="width:${pct.toFixed(1)}%;background:var(--kcal)"></i></div>` +
+    `<div class="meta">${left && ok(left.kcal) ? (over ? esc(n0(-left.kcal)) + " kcal over target" : esc(n0(left.kcal)) + " kcal left") : "No target set"}</div>` +
+    `<div class="macros">${macro("Protein", e.proteinG || 0, t?.proteinG, "var(--protein)")}${macro("Carbs", e.carbsG || 0, t?.carbsG, "var(--carb)")}${macro("Fat", e.fatG || 0, t?.fatG, "var(--fat)")}</div></div>` +
+    (entries.length
+      ? `<ul class="entries">${entries.map((x) => `<li><span class="t">${esc(x.time || "")}</span><span class="n">${esc(x.label)}${x.serving ? `<span>${esc(x.serving)}</span>` : ""}</span><span class="k">${esc(n0(x.kcal))} kcal<span>${esc(n0(x.proteinG))} g protein</span></span></li>`).join("")}</ul>`
+      : `<p class="muted" style="margin-top:14px">Nothing logged yet today.</p>`) +
+    `</div>`;
+}
+
+function renderWeek() {
+  const s = st.data.summary;
+  if (!s) { if (st.gate === "none") $("weekBody").innerHTML = `<p class="muted">Not connected.</p>`; return; }
+  const rows = [...(s.lastDays || [])].reverse();
+  const today = s.today?.date || st.today;
+  $("weekBody").innerHTML = `<div class="scroll"><table class="stack"><thead><tr><th>Day</th><th class="num">Weight</th><th class="num">Calories</th><th class="num">Protein</th><th class="num">Sleep</th><th class="num">Steps</th><th>Training</th></tr></thead><tbody>${rows
+    .map((d) => `<tr><td>${esc(d.date === today ? "Today" : dDay(d.date))}</td><td class="num">${esc(ok(d.weightKg) ? n1(d.weightKg) : "–")}</td><td class="num">${esc(n0(d.kcal))}${d.date === today && ok(d.kcal) ? ` <span class="so">so far</span>` : ""}</td><td class="num">${esc(ok(d.proteinG) ? n0(d.proteinG) + " g" : "–")}</td><td class="num">${esc(hrs(d.sleepH))}</td><td class="num">${esc(n0(d.steps))}</td><td>${esc((d.workouts || []).join(", ") || "–")}</td></tr>`)
+    .join("")}</tbody></table></div>`;
+}
+
+function drawEnergy(host) {
+  const h = st.data.history;
+  if (!h) return emptyChart(host, st.err.history ? "Couldn't load the history." : "Loading…");
+  if (daily()) {
+    const days = (h.days || []).filter((d) => d.date !== h.asOf);
+    return barChart(host, {
+      n: days.length,
+      color: "var(--kcal)",
+      bar: (i) => ({ v: days[i].kcal, faint: days[i].food === "partial" }),
+      lines: [
+        { v: (i) => days[i].maintenanceKcal, color: "var(--ink2)", width: 2, label: (v) => "Maintenance " + n0(v) },
+        { v: (i) => days[i].targetKcal, color: "var(--primary)", dash: true, width: 1.6, label: (v) => "Target " + n0(v) },
+      ],
+      labelAt: (i) => dShort(days[i].date),
+      tip: (i) => {
+        const d = days[i];
+        const eaten = d.food === "unlogged" || d.food == null ? "Not logged" : d.food === "fasting" ? "Fasting" : n0(d.kcal) + " kcal" + (d.food === "partial" ? " (partial, left out)" : "");
+        return [dDay(d.date), "Eaten " + eaten, ok(d.maintenanceKcal) ? "Maintenance " + n0(d.maintenanceKcal) : null, ok(d.targetKcal) ? "Target " + n0(d.targetKcal) : null].filter(Boolean);
+      },
+    });
+  }
+  const w = h.weeks || [];
+  barChart(host, {
+    n: w.length,
+    color: "var(--kcal)",
+    bar: (i) => ({ v: w[i].kcal }),
+    lines: [
+      { v: (i) => w[i].maintenanceKcal, color: "var(--ink2)", width: 2, label: (v) => "Maintenance " + n0(v) },
+      { v: (i) => w[i].targetKcal, color: "var(--primary)", dash: true, width: 1.6, label: (v) => "Target " + n0(v) },
+    ],
+    labelAt: (i) => dShort(w[i].start),
+    tip: (i) => {
+      const x = w[i];
+      return ["Week of " + dShort(x.start), ok(x.kcal) ? `Eaten ${n0(x.kcal)} kcal a day (${x.foodDays} days)` : `Too few days logged (${x.foodDays})`, ok(x.maintenanceKcal) ? "Maintenance " + n0(x.maintenanceKcal) : null, ok(x.balanceKcal) ? "Balance " + sgn(x.balanceKcal, n0) + " a day" : null].filter(Boolean);
+    },
+  });
+}
+
+function drawProtein(host) {
+  const h = st.data.history;
+  if (!h) return emptyChart(host, "Loading…");
+  if (daily()) {
+    const days = (h.days || []).filter((d) => d.date !== h.asOf);
+    return barChart(host, {
+      n: days.length,
+      color: "var(--protein)",
+      bar: (i) => ({ v: days[i].proteinG, faint: days[i].food === "partial" }),
+      lines: [{ v: (i) => days[i].proteinTargetG, color: "var(--primary)", dash: true, width: 1.6, label: (v) => "Target " + n0(v) + " g" }],
+      labelAt: (i) => dShort(days[i].date),
+      tip: (i) => [dDay(days[i].date), ok(days[i].proteinG) ? n0(days[i].proteinG) + " g protein" : "Not logged", ok(days[i].proteinTargetG) ? "Target " + n0(days[i].proteinTargetG) + " g" : null].filter(Boolean),
+    });
+  }
+  const w = h.weeks || [];
+  barChart(host, {
+    n: w.length,
+    color: "var(--protein)",
+    bar: (i) => ({ v: w[i].proteinG }),
+    lines: [{ v: (i) => w[i].proteinTargetG, color: "var(--primary)", dash: true, width: 1.6, label: (v) => "Target " + n0(v) + " g" }],
+    labelAt: (i) => dShort(w[i].start),
+    tip: (i) => ["Week of " + dShort(w[i].start), ok(w[i].proteinG) ? n0(w[i].proteinG) + " g a day" : "Too few full days", ok(w[i].proteinTargetG) ? "Target " + n0(w[i].proteinTargetG) + " g" : null].filter(Boolean),
+  });
+}
+
+function renderEnergy() {
+  const h = st.data.history;
+  const s = st.data.summary;
+  if (h) {
+    const sm = h.summary || {};
+    const bal = ok(sm.balanceKcal) ? ` · ${n0(Math.abs(sm.balanceKcal))} ${sm.balanceKcal < 0 ? "below" : "above"} maintenance` : "";
+    setText("energyLead", ok(sm.kcal) ? `Averaging ${n0(sm.kcal)} kcal a day${bal}` : "Not enough full days logged in this range for an average.");
+    setText("energyMeta", daily() ? "daily · faint bars are partial days" : "weekly averages");
+    const pt = s?.targets?.proteinG;
+    const perKg = s?.adherence?.proteinGPerKg;
+    setText("proteinLead", ok(sm.proteinG) ? `Averaging ${n0(sm.proteinG)} g a day${ok(pt) ? " against " + n0(pt) + " g" : ""}${ok(perKg) ? " · " + n1(perKg) + " g per kg over 14 days" : ""}` : "");
+  }
+  setChart("echart", drawEnergy);
+  setChart("pchart", drawProtein);
+}
+
+const STRENGTH_WORD = { rising: "Lifts are rising", holding: "Lifts are holding", dropping: "Lifts are dropping", "one-lift": "Only one main lift so far", unclear: "Strength isn't clear yet" };
+
+function drawSets(host) {
+  const h = st.data.history;
+  if (!h) return emptyChart(host, "Loading…");
+  const w = h.weeks || [];
+  barChart(host, {
+    n: w.length,
+    color: "var(--training)",
+    bar: (i) => ({ v: w[i].hardSets, faint: w[i].current }),
+    labelAt: (i) => dShort(w[i].start),
+    minHi: 5,
+    tip: (i) => ["Week of " + dShort(w[i].start) + (w[i].current ? " (so far)" : ""), `${w[i].hardSets} hard sets`, `${w[i].sessions} session${w[i].sessions === 1 ? "" : "s"}`],
+  });
+}
+
+function drawLift(lift, cols) {
+  return (host) => {
+    const vals = lift.e1rmKg || [];
+    const n = vals.length;
+    const c = lineChart(host, { n, lines: [], dots: { v: (i) => vals[i] }, labelAt: () => "", tip: () => null, yFmt: (v) => n0(v), pad: 1, count: 2 });
+    if (!c) return;
+    const { f } = c;
+    let s = c.s;
+    s += `<path d="${path(f, vals)}" fill="none" stroke="var(--lift)" stroke-width="2" stroke-linejoin="round"/>`;
+    vals.forEach((v, i) => { if (ok(v)) s += `<circle cx="${f.x(i)}" cy="${f.y(v)}" r="3" fill="var(--lift)"/>`; });
+    mount(host, f, s, (i) => (ok(vals[i]) ? ["Week of " + dShort(cols[i].start), "Best est. 1RM " + kg(vals[i])] : null));
+  };
+}
+
+function renderTraining() {
+  const h = st.data.history;
+  const s = st.data.summary;
+  if (h) {
+    const sm = h.summary || {};
+    const parts = [];
+    if (ok(sm.hardSetsPerWeek)) parts.push(`${n1(sm.hardSetsPerWeek)} hard sets a week`);
+    if (s?.strength?.status) parts.push(STRENGTH_WORD[s.strength.status] || s.strength.status);
+    setText("trainLead", parts.join(" · ") || "No sessions logged in this range.");
+    const lifts = h.lifts || [];
+    const span = h.range === "All" ? "everything" : h.range;
+    $("lifts").innerHTML = lifts
+      .map((l, k) => `<div class="lift"><h3>${esc(l.name)}</h3><p>${ok(l.levelKg) ? "Est. 1RM " + esc(kg(l.levelKg)) : "No recent sets"}${ok(l.changeKg) ? " · " + esc(l.changeKg >= 0 ? "up " : "down ") + esc(kg(Math.abs(l.changeKg))) + " over " + esc(span) : " · no clear change yet"}</p><div class="chart" id="lift${k}" data-h="96"></div></div>`)
+      .join("");
+    for (const k of [...charts.keys()]) if (k.startsWith("lift")) charts.delete(k);
+    lifts.forEach((l, k) => setChart("lift" + k, drawLift(l, h.weeks || [])));
+  }
+  setChart("tchart", drawSets);
+  const w = st.data.workouts;
+  if (w) {
+    const list = w.workouts || [];
+    $("workouts").innerHTML = list.length
+      ? list
+          .map((x) => `<details><summary><b>${esc(x.name)}</b><span>${esc([x.date ? dDay(x.date) : "", x.start || "", ok(x.durationMin) ? x.durationMin + " min" : "", (x.exercises || []).length + " exercises"].filter(Boolean).join(" · "))}</span></summary><ul>${(x.exercises || [])
+            .map((ex) => `<li><b>${esc(ex.name)}</b> <span>${esc((ex.sets || []).join(" · "))}</span></li>`)
+            .join("")}</ul></details>`)
+          .join("")
+      : `<p class="muted" style="padding-top:10px">No sessions logged yet.</p>`;
+  } else if (st.err.workouts) {
+    $("workouts").innerHTML = `<p class="muted" style="padding-top:10px">${esc(st.err.workouts.message || "Couldn't load sessions.")}</p>`;
+  }
+}
+
+function drawSleep(host) {
+  const h = st.data.history;
+  if (!h) return emptyChart(host, "Loading…");
+  const usual = h.summary?.usualSleepH;
+  if (daily()) {
+    const days = h.days || [];
+    return barChart(host, {
+      n: days.length,
+      color: "var(--sleep)",
+      bar: (i) => ({ v: days[i].sleepH }),
+      lines: ok(usual) ? [{ v: () => usual, color: "var(--ink2)", dash: true, width: 1.5, label: (v) => "Usual " + hrs(v) }] : [],
+      labelAt: (i) => dShort(days[i].date),
+      yFmt: (v) => n0(v) + " h",
+      minHi: 8,
+      tip: (i) => [dDay(days[i].date), ok(days[i].sleepH) ? hrs(days[i].sleepH) + " asleep" : "No night logged"],
+    });
+  }
+  const w = h.weeks || [];
+  barChart(host, {
+    n: w.length,
+    color: "var(--sleep)",
+    bar: (i) => ({ v: w[i].sleepH }),
+    lines: ok(usual) ? [{ v: () => usual, color: "var(--ink2)", dash: true, width: 1.5, label: (v) => "Usual " + hrs(v) }] : [],
+    labelAt: (i) => dShort(w[i].start),
+    yFmt: (v) => n0(v) + " h",
+    minHi: 8,
+    tip: (i) => ["Week of " + dShort(w[i].start), ok(w[i].sleepH) ? hrs(w[i].sleepH) + " a night (" + w[i].nights + " nights)" : "Too few nights"],
+  });
+}
+
+function weekLine(key, color, unit) {
+  return (host) => {
+    const w = st.data.history?.weeks || [];
+    const vals = w.map((x) => x[key]);
+    const c = lineChart(host, { n: w.length, lines: [{ v: (i) => vals[i] }], labelAt: (i) => dShort(w[i].start), tip: () => null, yFmt: (v) => n0(v), pad: 2, count: 2 });
+    if (!c) return;
+    let s = c.s + `<path d="${path(c.f, vals)}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+    vals.forEach((v, i) => { if (ok(v)) s += `<circle cx="${c.f.x(i)}" cy="${c.f.y(v)}" r="2.5" fill="${color}"/>`; });
+    mount(host, c.f, s, (i) => (ok(vals[i]) ? ["Week of " + dShort(w[i].start), n0(vals[i]) + " " + unit] : null));
+  };
+}
+
+function renderSleep() {
+  const h = st.data.history;
+  const s = st.data.summary;
+  if (s) {
+    const sl = s.sleep || {};
+    const parts = [];
+    if (ok(sl.lastNightH)) parts.push("Last night " + hrs(sl.lastNightH));
+    if (ok(sl.avgLast14H)) parts.push("14-night average " + hrs(sl.avgLast14H));
+    if (ok(h?.summary?.usualSleepH)) parts.push("usual " + hrs(h.summary.usualSleepH));
+    setText("sleepLead", parts.join(" · ") || "No nights logged yet.");
+    setText("sleepMeta", ok(sl.debt7H) && sl.debt7H > 0.2 ? hrs(sl.debt7H) + " short this week" : "");
+  }
+  setChart("schart", drawSleep);
+  const w = h?.weeks || [];
+  const hasWatch = w.some((x) => ok(x.hrvMs) || ok(x.restingHr));
+  $("watch").hidden = !hasWatch;
+  if (hasWatch) {
+    setChart("hchart", weekLine("hrvMs", "var(--hrv)", "ms"));
+    setChart("rchart", weekLine("restingHr", "var(--heart)", "bpm"));
+  }
+}
+
+function renderSpotted() {
+  const s = st.data.summary;
+  if (!s) { if (st.gate === "none") $("spottedBody").innerHTML = `<p class="muted">Not connected.</p>`; return; }
+  const items = [
+    ...(s.flags || []).map((f) => ({ b: f.title, s: f.detail, e: f.confidence === "low" ? "Early read" : "" })),
+    ...(s.spotted || []).map((x) => ({ b: x.title, s: x.detail, e: x.date ? dShort(x.date) : "" })),
+  ];
+  const next = s.nextStep ? `<p class="lead" style="margin-bottom:12px">${esc(s.nextStep)}</p>` : "";
+  $("spottedBody").innerHTML = next + (items.length ? `<ul class="facts">${items.map((x) => `<li><b>${esc(x.b)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ""}${x.e ? `<em>${esc(x.e)}</em>` : ""}</li>`).join("")}</ul>` : `<p class="muted">Nothing stands out yet. Findings appear once there's enough data behind them.</p>`);
+}
+
+function render() {
+  renderTop();
+  renderNotice();
+  renderHero();
+  setChart("wchart", drawWeight);
+  renderToday();
+  renderWeek();
+  renderEnergy();
+  renderTraining();
+  renderSleep();
+  renderSpotted();
+}
+
+// ── Ask Claude ──
+const ask = { sample: null, thread: [], busy: null };
+const INSTRUCTIONS = (today) => `You are Claude, looking at the person's Liftworks dashboard with them. Liftworks is their own training and nutrition app. Its deterministic engine works out the average weight, the weekly rate, maintenance calories, targets, strength trends and the findings in the data below.
+
+How to answer:
+- Think for yourself. Treat the engine's numbers as strong evidence, not the last word. Check them against the daily rows and the sessions, and against each other. Say when they don't add up (an incomplete food log, a weigh-in after a salty or boozy day, a maintenance figure that doesn't fit the intake and the weight change).
+- Keep the app's numbers and your own working apart, and say how sure you are. Be honest about thin data: one weigh-in can swing 1 to 2 kg with water.
+- Lead with the latest weigh-in. The smoothed line is the "average", never "trend weight". Give rates in kg per week first, % second. Lifts are estimated 1RM, not the weight on the bar.
+- Answer what was asked in a few short paragraphs, or a short list with "- " lines. Plain text: no headings, tables or bold.
+- Talk peer to peer, plainly, without hype.
+
+Today is ${today}. dataSyncedAt is when their phone last synced; anything logged after that isn't here.`;
+
+function context() {
+  const { summary, history, workouts } = st.data;
+  return JSON.stringify({ summary: summary ?? null, history: history ?? null, recentSessions: workouts ?? null });
+}
+
+function messages(question) {
+  const first = ask.thread[0];
+  const out = [];
+  ask.thread.forEach((t, i) => {
+    out.push({ role: "user", content: i === 0 ? `${INSTRUCTIONS(st.today)}\n\nDATA (JSON):\n${context()}\n\nQuestion: ${t.q}` : t.q });
+    out.push({ role: "assistant", content: t.a || "(no answer)" });
+  });
+  out.push({ role: "user", content: first ? question : `${INSTRUCTIONS(st.today)}\n\nDATA (JSON):\n${context()}\n\nQuestion: ${question}` });
+  return out;
+}
+
+function paint(el, text) {
+  const clean = String(text || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
+  const nodes = [];
+  let list = null;
+  for (const raw of clean.split(/\n/)) {
+    const line = raw.trim();
+    if (!line) { list = null; continue; }
+    const m = line.match(/^(?:[-•*]|\d+[.)])\s+(.*)$/);
+    if (m) {
+      if (!list) { list = document.createElement("ul"); nodes.push(list); }
+      const li = document.createElement("li");
+      li.textContent = m[1];
+      list.append(li);
+    } else {
+      list = null;
+      const p = document.createElement("p");
+      p.textContent = line;
+      nodes.push(p);
+    }
+  }
+  el.replaceChildren(...nodes);
+}
+
+function renderThread() {
+  $("thread").replaceChildren(
+    ...ask.thread.flatMap((t) => {
+      const q = document.createElement("div");
+      q.className = "q";
+      q.textContent = t.q;
+      const a = document.createElement("div");
+      a.className = "a";
+      if (t.error) { const p = document.createElement("p"); p.className = "err"; p.textContent = t.error; a.append(p); }
+      else if (t.a) paint(a, t.a);
+      else a.textContent = "Thinking…";
+      t.el = a;
+      return [q, a];
+    })
+  );
+  $("clear").hidden = ask.thread.length === 0 || !!ask.busy;
+}
+
+async function askClaude(question) {
+  question = question.trim();
+  if (!question || !ask.sample || ask.busy) return;
+  const msgs = messages(question);
+  const turn = { q: question, a: "" };
+  ask.thread.push(turn);
+  $("q").value = "";
+  ask.busy = new AbortController();
+  $("go").textContent = "Stop";
+  renderThread();
+  try {
+    const res = await ask.sample(msgs, {
+      modelTier: "default",
+      cache: false,
+      signal: ask.busy.signal,
+      onText: ({ text }) => { turn.a = text; if (turn.el) turn.el.textContent = text; },
+    });
+    turn.a = res.text || turn.a;
+  } catch (e) {
+    if (e?.code === "not_granted") { $("ask").hidden = true; }
+    else if (e?.name === "AbortError" || e?.code === "cancelled") turn.a = turn.a || "Stopped.";
+    else if (e?.code === "rate_limited") turn.error = "Claude is busy just now. Try again in a minute.";
+    else { turn.a = e?.text || turn.a; if (!turn.a) turn.error = "Couldn't get an answer just now."; }
+  } finally {
+    ask.busy = null;
+    $("go").textContent = "Ask";
+    renderThread();
+  }
+}
+
+$("askForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  if (ask.busy) { ask.busy.abort(); return; }
+  askClaude($("q").value);
+});
+$("q").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); $("askForm").requestSubmit(); }
+});
+$("chips").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (b) askClaude(b.textContent);
+});
+$("clear").addEventListener("click", () => { ask.thread = []; renderThread(); });
+
+// ── Controls ──
+$("range").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-r]");
+  if (!b || !st.mcp) return;
+  st.range = b.dataset.r;
+  store.set("lw.range", st.range);
+  for (const x of $("range").querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+  watch("history");
+});
+$("refresh").addEventListener("click", () => {
+  if (!st.mcp) return;
+  for (const k of Object.keys(TOOLS)) retried[k] = false;
+  st.mcp.invalidate(SERVER).catch(() => watchAll());
+});
+$("allow").addEventListener("click", allow);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  const now = localToday();
+  if (now !== st.today) { st.today = now; watchAll(); }
+  renderTop();
+});
+setInterval(renderTop, 60000);
+
+// ── Desktop app ──
+function drawIcon() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  const grd = g.createLinearGradient(0, 16, 0, 240);
+  grd.addColorStop(0, "#d9e6ec");
+  grd.addColorStop(1, "#a8d8bc");
+  g.fillStyle = grd;
+  g.beginPath();
+  g.roundRect(16, 16, 224, 224, 52);
+  g.fill();
+  g.strokeStyle = "#2f6b55";
+  g.lineWidth = 20;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.beginPath();
+  g.moveTo(58, 92);
+  g.bezierCurveTo(104, 104, 118, 150, 150, 152);
+  g.bezierCurveTo(176, 154, 186, 174, 198, 182);
+  g.stroke();
+  g.fillStyle = "#17272a";
+  g.beginPath();
+  g.arc(198, 182, 17, 0, Math.PI * 2);
+  g.fill();
+  return c.toDataURL("image/png");
+}
+
+use("desktop").then(async (desktop) => {
+  if (!desktop) return;
+  if (desktop.app && desktop.app.dock) { desktop.app.dock.setIcon(drawIcon()).catch(() => {}); return; }
+  const btn = $("install");
+  const offer = (state) => {
+    if (state === "opened" || state === "cancelled") return;
+    const open = state === "installed" && desktop.install.open;
+    btn.hidden = !(open || state === "available");
+    btn.textContent = open ? "Open app" : "Install as app";
+    btn.onclick = () => desktop.install[open ? "open" : "request"]().then(offer, () => {});
+  };
+  offer(await desktop.install?.state().catch(() => "unavailable"));
+});
+
+// ── Start ──
+render();
+use("mcp").then((m) => {
+  if (!m) { st.gate = "none"; render(); return; }
+  st.mcp = m;
+  st.gate = "ready";
+  watchAll();
+});
+use("sample").then((s) => {
+  ask.sample = s;
+  $("askOff").hidden = !!s;
+  $("askForm").hidden = !s;
+  $("chips").hidden = !s;
+});
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

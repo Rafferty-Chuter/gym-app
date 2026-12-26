@@ -59,7 +59,7 @@ function body(result: Awaited<ReturnType<Client["callTool"]>>): unknown {
 describe("connector tools", () => {
   it("lists the tools, reads marked read-only and deletes destructive", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["delete_entry", "edit_food", "get_days", "get_summary", "get_workouts", "log_food", "log_sleep", "log_waist", "log_weight", "log_workout", "set_day"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["delete_entry", "edit_food", "get_days", "get_history", "get_summary", "get_workouts", "log_food", "log_sleep", "log_waist", "log_weight", "log_workout", "set_day"]);
     expect(tools.find((t) => t.name === "get_summary")?.annotations?.readOnlyHint).toBe(true);
     expect(tools.find((t) => t.name === "delete_entry")?.annotations?.destructiveHint).toBe(true);
     expect(client.getInstructions()).toMatch(/Think for yourself/);
@@ -75,6 +75,21 @@ describe("connector tools", () => {
     expect(s.today.eaten.kcal).toBe(520);
     expect(s.weight.latestKg).toBe(86.2);
     expect(s.dataSyncedAt).toBe("2026-12-21T20:00:00.000Z");
+  });
+
+  it("get_history returns the timeline's weeks and a row per day", async () => {
+    const h = body(await client.callTool({ name: "get_history", arguments: { today: "2026-12-21", range: "1M" } })) as {
+      range: string;
+      weeks: unknown[];
+      days: Array<{ date: string; weightKg: number | null }>;
+      dataSyncedAt: string;
+    };
+    expect(h.range).toBe("1M");
+    expect(h.weeks.length).toBeGreaterThan(0);
+    expect(h.days.at(-1)).toMatchObject({ date: "2026-12-21", weightKg: 86.2 });
+    expect(h.dataSyncedAt).toBe("2026-12-21T20:00:00.000Z");
+    const bad = await client.callTool({ name: "get_history", arguments: { today: "2026-12-21", range: "2Y" } });
+    expect(bad.isError).toBe(true);
   });
 
   it("refuses a date that isn't YYYY-MM-DD", async () => {

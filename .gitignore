@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local preview of the Claude dashboard, made from example data
+artifacts/liftworks-dashboard/preview.html

@@ -13,6 +13,7 @@ import { isLocalDate, type LocalDate, type Now } from "@/lib/dates";
 import { accountData, KEYS, readAccount, valuesFromRows, type AccountData } from "@/lib/connector/account";
 import { addRows, foodEntriesFrom, LogFoodInput } from "@/lib/connector/food";
 import { daysView, MAX_DAYS, MAX_WORKOUTS, summaryView, workoutsView, workoutView } from "@/lib/connector/views";
+import { HISTORY_RANGES, historyView } from "@/lib/connector/history";
 import {
   dayWrite,
   DeleteEntryInput,
@@ -44,6 +45,7 @@ export const INSTRUCTIONS = `Liftworks holds this person's training log, food lo
 
 Reading:
 - Start with get_summary, passing the person's local date as today. Its numbers come from the app's engine: careful statistics with minimum-data gates, so treat them as strong evidence, not the last word.
+- For anything longer than a week (how the whole cut has gone, month against month, a lift over three months), get_history gives the app's Progress timeline: weekly columns and one row per day.
 - Think for yourself. Check the app's figures against the raw log (get_days, get_workouts) and against each other. Is the food log complete on the days that count? Was a weigh-in the morning after a big, salty or boozy day? Do maintenance and the target make sense together? When the data or the numbers don't add up, say so, say why, and give your own read.
 - Keep the app's numbers and your own working apart: say which is which, and how sure you are. Be honest about thin data: one weigh-in can swing 1 to 2 kg with water, salt and food, and a missed week of logging moves the app's maintenance estimate.
 - When a figure is missing, the app had too little data for it. Say so; if you give a rough figure of your own from the raw log, label it rough and say what it rests on.
@@ -135,6 +137,30 @@ export function connectorServer(cfg: ConnectorConfig, token: string): McpServer 
         const { values, syncedAt } = await load();
         const d = accountData(values);
         return json({ dataSyncedAt: syncedAt, weightUnit: d.weightUnit, workouts: workoutsView(d, zone ?? DEFAULT_TZ, { from: from as LocalDate | undefined, to: to as LocalDate | undefined, limit }) });
+      } catch {
+        return failure("Couldn't read the account just now. Try again in a moment.");
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_history",
+    {
+      title: "Get history",
+      description:
+        "The app's Progress timeline over a month (1M), three months (3M), six months (6M) or everything (All): weekly columns (average weight and its change, calories against maintenance and target, protein, sessions and hard sets, the main lifts' best estimated 1RM, sleep, HRV, resting heart rate), a summary, and one row per day (weigh-in, average weight, calories and food status, protein, target, maintenance, sleep, steps, training). Leave range out for the range Progress opens on.",
+      inputSchema: {
+        today: localDate.describe("The person's local date today, YYYY-MM-DD"),
+        range: z.enum(HISTORY_RANGES).optional().describe("1M, 3M, 6M or All"),
+        tz,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ today, range, tz: zone }) => {
+      try {
+        const now: Now = { today: today as LocalDate, tz: zone ?? DEFAULT_TZ };
+        const { values, syncedAt } = await load();
+        return json(historyView(readAccount(values, now), now, syncedAt, range));
       } catch {
         return failure("Couldn't read the account just now. Try again in a moment.");
       }
