@@ -354,6 +354,7 @@ const NOTICES = {
   not_in_manifest: "Liftworks is turned off for this page. Turn it back on in this page's connector settings.",
   blocked_by_policy: "Liftworks can't be used from this page right now.",
   server_not_found: "The Liftworks connector couldn't be found. Check claude.ai under Settings, Connectors.",
+  stale_tools: "Claude hasn't picked up Liftworks' newer history tool yet, so the charts can't load. In claude.ai, open Liftworks under Settings, Connectors, and disconnect and reconnect it.",
 };
 
 // ── Charts ──
@@ -369,6 +370,10 @@ function setChart(id, draw) {
 function emptyChart(host, text) {
   host.style.height = (+host.dataset.h || 200) + "px";
   host.innerHTML = `<div class="empty">${esc(text)}</div>`;
+}
+/** Until get_history answers: "Loading…", or why it didn't, the same on every chart. */
+function noHistory(host) {
+  return emptyChart(host, st.err.history ? "Couldn't load the history." : "Loading…");
 }
 
 function niceTicks(lo, hi, count) {
@@ -534,7 +539,8 @@ function renderNotice() {
   const order = ["approval_required", "needs_reauth", "server_not_connected", "selection_required", "not_in_manifest", "blocked_by_policy", "server_not_found"];
   const code = order.find((c) => codes.includes(c));
   const held = Object.values(st.err).find((e) => e && e.code === "held_export" && e.message);
-  const text = code ? NOTICES[code] : held ? held.message : "";
+  const stale = /not available/i.test(st.err.history?.message || "") && !st.err.summary;
+  const text = stale ? NOTICES.stale_tools : code ? NOTICES[code] : held ? held.message : "";
   $("notice").hidden = !text;
   setText("noticeText", text);
   $("allow").hidden = code !== "approval_required";
@@ -580,7 +586,7 @@ function renderHero() {
 
 function drawWeight(host) {
   const h = st.data.history;
-  if (!h) return emptyChart(host, st.err.history ? "Couldn't load the weight history: " + (st.err.history.message || "try Refresh.") : "Loading the weight history…");
+  if (!h) return noHistory(host);
   const days = h.days || [];
   const n = days.length;
   const goal = h.goal && ok(h.goal.targetKg) ? h.goal.targetKg : null;
@@ -657,7 +663,7 @@ function renderWeek() {
 
 function drawEnergy(host) {
   const h = st.data.history;
-  if (!h) return emptyChart(host, st.err.history ? "Couldn't load the history." : "Loading…");
+  if (!h) return noHistory(host);
   if (daily()) {
     const days = (h.days || []).filter((d) => d.date !== h.asOf);
     return barChart(host, {
@@ -695,7 +701,7 @@ function drawEnergy(host) {
 
 function drawProtein(host) {
   const h = st.data.history;
-  if (!h) return emptyChart(host, "Loading…");
+  if (!h) return noHistory(host);
   if (daily()) {
     const days = (h.days || []).filter((d) => d.date !== h.asOf);
     return barChart(host, {
@@ -734,11 +740,14 @@ function renderEnergy() {
   setChart("pchart", drawProtein);
 }
 
+/** Longer than this, the session timer was left running: show no duration rather than a wrong one. */
+const MAX_SESSION_MIN = 300;
+
 const STRENGTH_WORD = { rising: "Lifts are rising", holding: "Lifts are holding", dropping: "Lifts are dropping", "one-lift": "Only one main lift so far", unclear: "Strength isn't clear yet" };
 
 function drawSets(host) {
   const h = st.data.history;
-  if (!h) return emptyChart(host, "Loading…");
+  if (!h) return noHistory(host);
   const w = h.weeks || [];
   barChart(host, {
     n: w.length,
@@ -780,6 +789,9 @@ function renderTraining() {
       .join("");
     for (const k of [...charts.keys()]) if (k.startsWith("lift")) charts.delete(k);
     lifts.forEach((l, k) => setChart("lift" + k, drawLift(l, h.weeks || [])));
+  } else if (st.err.history) {
+    setText("trainLead", "");
+    $("lifts").innerHTML = "";
   }
   setChart("tchart", drawSets);
   const w = st.data.workouts;
@@ -787,7 +799,7 @@ function renderTraining() {
     const list = w.workouts || [];
     $("workouts").innerHTML = list.length
       ? list
-          .map((x) => `<details><summary><b>${esc(x.name)}</b><span>${esc([x.date ? dDay(x.date) : "", x.start || "", ok(x.durationMin) ? x.durationMin + " min" : "", (x.exercises || []).length + " exercises"].filter(Boolean).join(" · "))}</span></summary><ul>${(x.exercises || [])
+          .map((x) => `<details><summary><b>${esc(x.name)}</b><span>${esc([x.date ? dDay(x.date) : "", x.start || "", ok(x.durationMin) && x.durationMin <= MAX_SESSION_MIN ? x.durationMin + " min" : "", (x.exercises || []).length + " exercises"].filter(Boolean).join(" · "))}</span></summary><ul>${(x.exercises || [])
             .map((ex) => `<li><b>${esc(ex.name)}</b> <span>${esc((ex.sets || []).join(" · "))}</span></li>`)
             .join("")}</ul></details>`)
           .join("")
@@ -799,7 +811,7 @@ function renderTraining() {
 
 function drawSleep(host) {
   const h = st.data.history;
-  if (!h) return emptyChart(host, "Loading…");
+  if (!h) return noHistory(host);
   const usual = h.summary?.usualSleepH;
   if (daily()) {
     const days = h.days || [];
